@@ -98,7 +98,7 @@ try {
   await sleep(3000)
   await main.getByRole('button', { name: /覆盖导入/ }).click()
   await main.getByText('导入成功！').waitFor({ timeout: 20000 })
-  await main.getByText(`${N} 人`, { exact: true }).waitFor()
+  await main.getByRole('banner').getByText(`${N} 人`, { exact: true }).waitFor()
   const stored = await main.evaluate(async () => {
     const open = indexedDB.open('LotteryDB'); await new Promise(r => { open.onsuccess = r })
     const q = open.result.transaction('employees').objectStore('employees').getAll()
