@@ -1,6 +1,6 @@
 import { _electron as electron } from '@playwright/test'
 import { resolve } from 'node:path'
-import { writeFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 
 if (!process.env.TEST_PROFILE) throw new Error('Set TEST_PROFILE to an isolated, registered directory')
@@ -20,7 +20,7 @@ try {
     webSecurity: BrowserWindow.getAllWindows()[0].webContents.getLastWebPreferences().webSecurity,
   }))
   assert.equal(info.packaged, true)
-  assert.equal(info.version, '2.2.1')
+  assert.equal(info.version, JSON.parse(await readFile('package.json', 'utf8')).version)
   assert.equal(info.userData.toLowerCase(), profile.toLowerCase())
   assert.equal(info.visible, false)
   assert.equal(info.webSecurity, true)
