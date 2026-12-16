@@ -1,5 +1,5 @@
 import * as XLSX from 'xlsx'
-import { Employee, FieldMapping, DEFAULT_FIELD_MAPPING, ExcelRow } from '../types'
+import { Employee, Prize, FieldMapping, DEFAULT_FIELD_MAPPING, ExcelRow } from '../types'
 
 // 解析 Excel 文件
 export const parseExcelFile = (buffer: ArrayBuffer): ExcelRow[] => {
@@ -80,6 +80,16 @@ export const convertToEmployees = (
         points: typeof points === 'number' && Number.isFinite(points) && points >= 0 ? points : 0,
       }
     })
+}
+
+export function winnerRows(employees: Employee[], prizes: Prize[]) {
+  const byId = new Map(employees.map(e => [e.id, e]))
+  return prizes.flatMap(prize => prize.winners.map((id, index) => {
+    const person = byId.get(id)
+    const time = prize.winTimes?.[index] ?? (person?.prizeId === prize.id ? person.winTime : undefined)
+    return { prize: prize.name, id, name: person?.name ?? '', department: person?.department ?? '',
+      winTime: time ? new Date(time).toLocaleString('zh-CN') : '' }
+  }))
 }
 
 // 导出中奖结果为 Excel

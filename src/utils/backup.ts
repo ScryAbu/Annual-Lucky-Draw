@@ -12,6 +12,7 @@ const employee = z.object({
 })
 const prize = z.object({
   id: z.string().min(1), name: z.string().min(1), count: z.number().int().positive(),
+  participantIds: z.array(z.string().min(1)).optional(), winTimes: z.array(z.number().finite().nullable()).optional(),
   winners: z.array(z.string()), isTemporary: z.boolean(), includeWinners: z.boolean(),
   prizeImage: image, prizeImageName: z.string().optional(), order: z.number().int().nonnegative(),
 })

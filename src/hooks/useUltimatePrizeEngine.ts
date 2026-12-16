@@ -21,9 +21,7 @@ export function useUltimatePrizeEngine() {
   const round = useRef<{ prize: Prize; pool: Employee[] }>()
   const interval = useRef<number>(), timer = useRef<number>()
   const mounted = useRef(true)
-  const getEligiblePool = useCallback(() => employees.filter(e => weight(e) > 0), [employees])
-  const getTotalWeight = useCallback(() => getEligiblePool().reduce((sum, e) => sum + weight(e), 0), [getEligiblePool])
-  const getWinChance = useCallback((e: Employee) => getTotalWeight() ? weight(e) / getTotalWeight() : 0, [getTotalWeight])
+  const getEligiblePool = useCallback((scope?: Prize | null) => (scope ? eligibleEmployees(employees, scope) : employees).filter(e => weight(e) > 0), [employees])
   const startRolling = useCallback((requested: Prize) => {
     if (lock.current !== 'idle') return false
     const prize = usePrizeStore.getState().getPrizeById(requested.id)
@@ -55,5 +53,5 @@ export function useUltimatePrizeEngine() {
     mounted.current = true
     return () => { mounted.current = false; window.clearInterval(interval.current); window.clearTimeout(timer.current) }
   }, [])
-  return { status, selectedPrize, winner, rollingDisplay, getEligiblePool, getTotalWeight, getWeight: weight, getWinChance, startRolling, stopRolling, closeResult }
+  return { status, selectedPrize, winner, rollingDisplay, getEligiblePool, getWeight: weight, startRolling, stopRolling, closeResult }
 }

@@ -126,8 +126,8 @@ export default function LotteryPage() {
   }, [])
 
   const handleToggle = useCallback(() => {
-    if (selectedPrize) toggle(selectedPrize, drawCount)
-  }, [selectedPrize, toggle, drawCount])
+    if (selectedPrize && (status !== 'idle' || maxDrawCount)) toggle(selectedPrize, drawCount)
+  }, [selectedPrize, toggle, drawCount, status, maxDrawCount])
 
   const prevPrize = useCallback(() => {
     if (status === 'idle' && currentPrizeIndex > 0) setCurrentPrizeIndex(currentPrizeIndex - 1)
@@ -136,6 +136,7 @@ export default function LotteryPage() {
     if (status === 'idle' && currentPrizeIndex < prizes.length - 1) setCurrentPrizeIndex(currentPrizeIndex + 1)
   }, [status, currentPrizeIndex, prizes.length, setCurrentPrizeIndex])
 
+  useEffect(() => { if (status !== 'idle') setShowHistory(false) }, [status])
   const overlayOpen = showPrizeSelector || showAddPrize || showRigPanel || showHistory || showSceneMenu
 
   useKeyboardControl({
@@ -361,7 +362,7 @@ export default function LotteryPage() {
               whileHover={{ scale: 1.04 }}
               whileTap={{ scale: 0.96 }}
               onClick={handleToggle}
-              disabled={!selectedPrize || isCompleted || status === 'stopping'}
+              disabled={!selectedPrize || (idle && (isCompleted || !maxDrawCount)) || status === 'stopping'}
               className="relative w-28 h-28 rounded-full font-bold text-xl tracking-[0.2em] flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed"
               style={{
                 background: status === 'rolling'
@@ -377,7 +378,7 @@ export default function LotteryPage() {
             >
               {status === 'rolling' && <span className="absolute inset-0 rounded-full animate-ping bg-rose-500/30" />}
               <span className="relative pl-[0.2em]">
-                {isCompleted ? '已抽完' : status === 'rolling' ? '停止' : status === 'stopping' ? '揭晓中' : '开始'}
+                {idle && isCompleted ? '已抽完' : idle && !maxDrawCount ? '无人可抽' : status === 'rolling' ? '停止' : status === 'stopping' ? '揭晓中' : '开始'}
               </span>
             </motion.button>
 
@@ -398,7 +399,7 @@ export default function LotteryPage() {
       </LotteryStage>
 
       <div className={showHistory ? '' : 'chrome-auto'}>
-        <HistoryPanel isOpen={showHistory} onToggle={() => setShowHistory(!showHistory)} />
+        {idle && <HistoryPanel isOpen={showHistory} onToggle={() => setShowHistory(!showHistory)} />}
       </div>
 
       {/* 临时加奖弹窗 */}

@@ -17,7 +17,6 @@ interface PrizeState {
   reorderPrizes: (startIndex: number, endIndex: number) => void
   setCurrentPrizeIndex: (index: number) => void
   nextPrize: () => void
-  resetAllPrizes: () => void
   clearAll: () => void
   loadFromDB: () => Promise<void>
   saveToDB: () => Promise<void>
@@ -57,6 +56,7 @@ export const usePrizeStore = create<PrizeState>((set, get) => ({
   },
 
   deletePrize: (id) => {
+    if (get().getPrizeById(id)?.winners.length) return alert('请先导出并清除中奖记录，再删除已开奖的奖项')
     set((state) => ({
       prizes: state.prizes
         .filter((prize) => prize.id !== id)
@@ -123,14 +123,6 @@ export const usePrizeStore = create<PrizeState>((set, get) => ({
     if (currentPrizeIndex < prizes.length - 1) {
       set({ currentPrizeIndex: currentPrizeIndex + 1 })
     }
-  },
-
-  resetAllPrizes: () => {
-    set((state) => ({
-      prizes: state.prizes.map((prize) => ({ ...prize, winners: [] })),
-      currentPrizeIndex: 0,
-    }))
-    get().saveToDB()
   },
 
   clearAll: () => {

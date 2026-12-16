@@ -1,3 +1,4 @@
+import { usePeoplePage } from '../PeoplePager'
 import { useState, useCallback } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useEmployeeStore } from '../../stores/employeeStore'
@@ -21,6 +22,7 @@ interface ImportStats {
 
 export default function DataImport() {
   const { employees, setEmployees, addEmployee, updateEmployee, clearAll } = useEmployeeStore()
+  const page = usePeoplePage(employees)
   const prizes = usePrizeStore(s => s.prizes)
   const { theme } = useThemeStore()
   
@@ -115,7 +117,7 @@ export default function DataImport() {
       if (result) {
         setExcelFile(result.name)
         const data = parseExcelFile(result.buffer)
-        const hdrs = getExcelHeaders(result.buffer)
+        const hdrs = data.length ? Object.keys(data[0]) : getExcelHeaders(result.buffer)
         setHeaders(hdrs)
         setExcelData(data)
         
@@ -190,6 +192,7 @@ export default function DataImport() {
   const handleImportReplace = useCallback(() => {
     if (excelData.length === 0) return
 
+    if (employees.some(e => e.isWinner)) return alert('已有中奖记录，请使用增量导入或先清除记录')
     if (employees.length > 0) {
       if (!confirm(`⚠️ 警告：当前已有 ${employees.length} 条员工数据！\n\n覆盖导入将删除所有现有数据，确定要继续吗？`)) {
         return
@@ -204,7 +207,7 @@ export default function DataImport() {
     setExcelFile(null)
     setExcelData([])
     setHeaders([])
-  }, [excelData, employees.length, processImportData, setEmployees])
+  }, [excelData, employees, processImportData, setEmployees])
 
   // 增量导入（合并）
   const handleImportMerge = useCallback(() => {
@@ -626,6 +629,7 @@ export default function DataImport() {
           </div>
         </div>
         
+        {page.controls}
         {employees.length === 0 ? (
           <div className={`text-center py-12 ${'text-[var(--subtle)]'}`}>
             <div className="text-4xl mb-2">👥</div>
@@ -647,7 +651,7 @@ export default function DataImport() {
                 </tr>
               </thead>
               <tbody>
-                {employees.map((emp) => (
+                {page.rows.map((emp) => (
                   <tr 
                     key={emp.id} 
                     className={`border-t ${isChineseRed ? 'border-yellow-500/20' : 'border-[var(--border)]'}`}

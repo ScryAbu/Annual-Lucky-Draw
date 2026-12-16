@@ -1,3 +1,4 @@
+import { usePeoplePage } from '../components/PeoplePager'
 import { useState, useCallback, useMemo, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
@@ -19,9 +20,7 @@ export default function UltimatePrizePage() {
     winner,
     rollingDisplay,
     getEligiblePool,
-    getTotalWeight,
     getWeight,
-    getWinChance,
     startRolling,
     stopRolling,
     closeResult,
@@ -41,8 +40,10 @@ export default function UltimatePrizePage() {
     if (status !== 'idle') return
     if (!availablePrizes.some(p => p.id === selectedPrizeId)) setSelectedPrizeId(availablePrizes[0]?.id ?? '')
   }, [availablePrizes, selectedPrizeId, status])
-  const eligiblePool = getEligiblePool()
-  const totalWeight = getTotalWeight()
+  const scope = availablePrizes.find(p => p.id === selectedPrizeId) ?? selectedPrize
+  const eligiblePool = useMemo(() => getEligiblePool(scope).sort((a, b) => getWeight(b) - getWeight(a)), [scope, getEligiblePool, getWeight])
+  const page = usePeoplePage(eligiblePool)
+  const totalWeight = useMemo(() => eligiblePool.reduce((sum, e) => sum + getWeight(e), 0), [eligiblePool, getWeight])
 
   useKeyboardControl({
     onSpace: () => {
@@ -230,13 +231,11 @@ export default function UltimatePrizePage() {
               <div className={`px-4 py-2 text-sm font-semibold ${isDark ? 'text-white bg-white/10' : 'text-gray-800 bg-gray-200'}`}>
                 参与名单与中奖概率
               </div>
+              {page.controls}
               <div className="max-h-48 overflow-y-auto">
-                {eligiblePool
-                  .slice()
-                  .sort((a, b) => getWeight(b) - getWeight(a))
-                  .map((emp) => {
-                    const chance = getWinChance(emp)
-                    const pct = (chance * 100).toFixed(1)
+                {page.rows.map((emp) => {
+                    const chance = totalWeight ? getWeight(emp) / totalWeight : 0
+                    const pct = chance < 0.001 ? (chance * 100).toPrecision(2) : (chance * 100).toFixed(1)
                     return (
                       <div
                         key={emp.id}

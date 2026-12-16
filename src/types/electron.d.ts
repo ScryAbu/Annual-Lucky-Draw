@@ -1,5 +1,9 @@
 // Electron API 类型声明
 interface ElectronAPI {
+  checkinAddresses: () => Promise<string[]>
+  startCheckin: (address: string, roster: [string, string][]) => Promise<string>
+  stopCheckin: () => Promise<string[]>
+  checkinCount: () => Promise<number>
   listDisplays: () => Promise<Array<{ id: number; label: string; isOperator: boolean }>>
   presentOnDisplay: (id: number) => Promise<void>
   openScreen: (id: number) => Promise<void>

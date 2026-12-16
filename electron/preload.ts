@@ -2,6 +2,10 @@ import { contextBridge, ipcRenderer } from 'electron'
 
 // 定义暴露给渲染进程的 API
 const electronAPI = {
+  checkinAddresses: () => ipcRenderer.invoke('checkin', 'addresses'),
+  startCheckin: (address: string, roster: [string, string][]) => ipcRenderer.invoke('checkin', 'start', address, roster),
+  stopCheckin: () => ipcRenderer.invoke('checkin', 'stop'),
+  checkinCount: () => ipcRenderer.invoke('checkin', 'count'),
   listDisplays: (): Promise<Array<{ id: number; label: string; isOperator: boolean }>> => ipcRenderer.invoke('list-displays'),
   presentOnDisplay: (id: number): Promise<void> => ipcRenderer.invoke('present-on-display', id),
   // 大屏窗口：只显示抽奖画面，控制台留在本机

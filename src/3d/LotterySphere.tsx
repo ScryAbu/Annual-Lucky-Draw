@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { Employee, DisplayOptions, SceneEffectType } from '../types'
 import { useThemeStore } from '../stores/themeStore'
 import { paintEmployeeCard } from '../utils/display'
-import { effectPositions, scenePage, SCENE_PAGE_SIZE } from '../utils/draw'
+import { effectPositions, sceneWindow, SCENE_PAGE_SIZE } from '../utils/draw'
 import { getCachedPhoto, loadPhoto, preloadPhotos, PhotoSource } from '../utils/photoCache'
 
 interface LotterySphereProps {
@@ -45,15 +45,30 @@ const PhotoCard = memo(function PhotoCard({
 }) {
   const sprite = useRef<THREE.Sprite>(null)
   const materialRef = useRef<THREE.SpriteMaterial>(null)
+  const texture = useRef<THREE.CanvasTexture>()
+  const phase = useRef(0)
   const fallOffsetRef = useRef(0)
 
   useEffect(() => {
     const canvas = document.createElement('canvas')
     canvas.width = canvas.height = 256
-    const ctx = canvas.getContext('2d')!
     const tex = new THREE.CanvasTexture(canvas)
     tex.colorSpace = THREE.SRGBColorSpace
+    texture.current = tex
+    const material = materialRef.current!
+    material.map = tex
+    material.color.set('white')
+    material.needsUpdate = true
 
+    return () => {
+      if (material.map === tex) { material.map = null; material.needsUpdate = true }
+      tex.dispose()
+    }
+  }, [])
+
+  useEffect(() => {
+    const tex = texture.current!
+    const ctx = (tex.image as HTMLCanvasElement).getContext('2d')!
     const paint = (photo?: PhotoSource) => {
       paintEmployeeCard(ctx, employee, options, primaryColor, photo)
       tex.needsUpdate = true
@@ -63,11 +78,6 @@ const PhotoCard = memo(function PhotoCard({
     const src = options.showPhoto ? employee.photoData : undefined
     const cached = getCachedPhoto(src)
     paint(cached)
-    const material = materialRef.current!
-    material.map = tex
-    material.color.set('white')
-    material.needsUpdate = true
-
     let cancelled = false
     if (src && !cached) {
       loadPhoto(src).then(photo => { if (!cancelled && photo) paint(photo) })
@@ -75,8 +85,6 @@ const PhotoCard = memo(function PhotoCard({
 
     return () => {
       cancelled = true
-      if (material.map === tex) { material.map = null; material.needsUpdate = true }
-      tex.dispose()
     }
   }, [employee.id, employee.name, employee.department, employee.photoData, options, primaryColor])
 
@@ -99,7 +107,8 @@ const PhotoCard = memo(function PhotoCard({
       const halfH = 2.9 * sphereScale
       ty = ((basePosition[1] - fallOffsetRef.current + halfH * 3) % (halfH * 2)) - halfH
     } else if (effect === 'starfield') {
-      const t = state.clock.elapsedTime * (isRolling ? 2.6 : 0.55)
+      phase.current += dt * (isRolling ? 2.6 : 0.55)
+      const t = phase.current
       tx = basePosition[0] + Math.sin(t + index * 1.3) * 0.55 * sphereScale
       ty = basePosition[1] + Math.cos(t * 0.9 + index * 1.7) * 0.45 * sphereScale
       tz = basePosition[2] + Math.sin(t * 1.2 + index * 0.7) * 0.65 * sphereScale
@@ -161,44 +170,27 @@ function AmbientParticles({ count, primaryColor, scale }: { count: number; prima
 export default function LotterySphere({ employees, isRolling, winners, primaryColor }: LotterySphereProps) {
   const groupRef = useRef<THREE.Group>(null)
   const speedRef = useRef(0)
-  const [page, setPage] = useState(0)
+  const [offset, setOffset] = useState(0)
   const options = useThemeStore(s => s.displayOptions)
   const rotationSpeed = useThemeStore(s => s.rotationSpeed)
   const sphereScale = useThemeStore(s => s.sphereScale)
   const sceneEffect = useThemeStore(s => s.sceneEffect)
 
-  // 名单内容不变时（例如开始抽奖时由「可抽名单」切到「冻结名单」）不回到第一页，避免整批卡片重建
-  const poolKey = useMemo(() => employees.map(e => e.id).join('|'), [employees])
-  const employeesRef = useRef(employees)
-  employeesRef.current = employees
-
+  // 每批只替换 6 张卡，保留其余卡片的位置和纹理。揭晓时停在当前画面。
   useEffect(() => {
-    setPage(0)
-    if (employeesRef.current.length <= SCENE_PAGE_SIZE || winners.length) return
+    if (employees.length <= SCENE_PAGE_SIZE || winners.length) return
     let cancelled = false
-    let timer = 0
-    const schedule = (current: number) => {
-      timer = window.setTimeout(async () => {
-        const next = current + 1
-        // 先把下一页的照片解码好再翻页，翻页瞬间卡片直接带照片出现
-        await preloadPhotos(scenePage(employeesRef.current, next).map(e => e.photoData))
-        if (cancelled) return
-        setPage(next)
-        schedule(next)
-      }, 8000)
-    }
-    schedule(0)
+    const timer = window.setTimeout(async () => {
+      if (options.showPhoto) {
+        const photos = Array.from({ length: 6 }, (_, i) => employees[(offset + SCENE_PAGE_SIZE + i) % employees.length].photoData)
+        await preloadPhotos(photos)
+      }
+      if (!cancelled) setOffset(offset + 6)
+    }, 270)
     return () => { cancelled = true; window.clearTimeout(timer) }
-  }, [poolKey, winners.length])
+  }, [employees, offset, winners.length, options.showPhoto])
 
-  const displayed = useMemo(() => {
-    const pageSlice = scenePage(employees, page)
-    if (!winners.length) return pageSlice
-    const presentIds = new Set(pageSlice.map(e => e.id))
-    const missingWinners = winners.filter(w => !presentIds.has(w.id))
-    if (!missingWinners.length) return pageSlice
-    return [...pageSlice.slice(0, Math.max(0, pageSlice.length - missingWinners.length)), ...missingWinners]
-  }, [employees, page, winners])
+  const displayed = useMemo(() => sceneWindow(employees, offset, winners), [employees, offset, winners])
 
   const basePositions = useMemo(
     () => effectPositions(displayed.length, sceneEffect, sphereScale),
@@ -222,6 +214,10 @@ export default function LotterySphere({ employees, isRolling, winners, primaryCo
   useFrame((_, delta) => {
     if (!groupRef.current) return
     const dt = Math.min(delta, 0.05)
+    if (winners.length || sceneEffect === 'matrix') {
+      const angle = groupRef.current.rotation.y
+      groupRef.current.rotation.y = Math.atan2(Math.sin(angle), Math.cos(angle))
+    }
     if (winners.length) {
       speedRef.current = THREE.MathUtils.damp(speedRef.current, 0, 8, dt)
       groupRef.current.rotation.y = THREE.MathUtils.damp(groupRef.current.rotation.y, 0, 7, dt)
@@ -259,7 +255,7 @@ export default function LotterySphere({ employees, isRolling, winners, primaryCo
         const winPos = winnerPositionMap.get(employee.id)
         return (
           <PhotoCard
-            key={employee.id}
+            key={i}
             employee={employee}
             basePosition={basePositions[i] || [0, 0, 0]}
             winnerPosition={winPos}

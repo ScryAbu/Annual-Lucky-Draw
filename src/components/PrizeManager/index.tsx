@@ -1,4 +1,7 @@
-import { useState, useCallback } from 'react'
+import { clearWinnerRecords } from '../../utils/commitWinners'
+import Checkin from './Checkin'
+import { useEmployeeStore } from '../../stores/employeeStore'
+import { useState, useMemo, useCallback } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { usePrizeStore } from '../../stores/prizeStore'
 import { useThemeStore } from '../../stores/themeStore'
@@ -22,9 +25,17 @@ const defaultFormData: PrizeFormData = {
 }
 
 export default function PrizeManager() {
-  const { prizes, addPrize, updatePrize, deletePrize, resetAllPrizes, batchImportPrizes } = usePrizeStore()
+  const { prizes, addPrize, updatePrize, deletePrize, batchImportPrizes } = usePrizeStore()
   const { theme } = useThemeStore()
   
+  const employees = useEmployeeStore(s => s.employees)
+  const [checking, setChecking] = useState(false)
+  const [scope, setScope] = useState<string>()
+  const departments = useMemo(() => [...new Set(employees.map(e => e.department).filter(Boolean))], [employees])
+  const known = useMemo(() => new Set(employees.map(e => e.id)), [employees])
+  const ids = useMemo(() => scope === undefined ? undefined :
+    [...new Set(scope.split(/[\n,，;；\t]+/).map(id => id.trim()).filter(Boolean))], [scope])
+  const unknown = ids?.filter(id => !known.has(id)) ?? []
   const [showForm, setShowForm] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [formData, setFormData] = useState<PrizeFormData>(defaultFormData)
@@ -37,6 +48,7 @@ export default function PrizeManager() {
 
   // 打开新增表单
   const handleAdd = useCallback(() => {
+    setScope(undefined)
     setEditingId(null)
     setFormData(defaultFormData)
     setShowForm(true)
@@ -44,6 +56,7 @@ export default function PrizeManager() {
 
   // 打开编辑表单
   const handleEdit = useCallback((prize: Prize) => {
+    setScope(prize.participantIds?.join('\n'))
     setEditingId(prize.id)
     setFormData({
       name: prize.name,
@@ -69,18 +82,21 @@ export default function PrizeManager() {
   }, [])
 
   // 提交表单
-  const handleSubmit = useCallback(() => {
+  const handleSubmit = () => {
     if (!formData.name || formData.count < 1) return
 
+    if (ids && (!ids.length || unknown.length)) return alert('请填写有效的参与号码')
+    if (formData.count < (prizes.find(p => p.id === editingId)?.winners.length ?? 0)) return alert('名额不能少于已中奖人数')
+    const data = { ...formData, name: formData.name.trim(), participantIds: ids }
     if (editingId) {
-      updatePrize(editingId, formData)
+      updatePrize(editingId, data)
     } else {
-      addPrize(formData)
+      addPrize(data)
     }
     
     setShowForm(false)
     setFormData(defaultFormData)
-  }, [formData, editingId, addPrize, updatePrize])
+  }
 
   const parseBooleanCell = (value: unknown) => {
     if (typeof value === 'boolean') return value
@@ -136,6 +152,7 @@ export default function PrizeManager() {
       }
 
       if (mode === 'replace' && prizes.length > 0) {
+        if (prizes.some(p => p.winners.length)) return alert('请先导出并清除中奖记录，再覆盖奖项')
         const ok = confirm(`将覆盖当前 ${prizes.length} 个奖项并导入 ${parsed.length} 个新奖项，确定继续吗？`)
         if (!ok) return
       }
@@ -146,7 +163,7 @@ export default function PrizeManager() {
       console.error('Failed to import prizes:', error)
       alert('奖项导入失败，请检查 Excel 格式是否正确。')
     }
-  }, [batchImportPrizes, prizes.length])
+  }, [batchImportPrizes, prizes])
 
   // 删除奖项
   const handleDelete = useCallback((id: string) => {
@@ -158,9 +175,9 @@ export default function PrizeManager() {
   // 重置所有奖项
   const handleResetAll = useCallback(() => {
     if (confirm('确定要重置所有奖项的中奖记录吗？')) {
-      resetAllPrizes()
+      void clearWinnerRecords().catch(() => alert('清除失败，原记录已保留'))
     }
-  }, [resetAllPrizes])
+  }, [])
 
   return (
     <div className="space-y-6">
@@ -276,6 +293,7 @@ export default function PrizeManager() {
                         临时
                       </span>
                     )}
+                    {prize.participantIds && <span className="text-xs ui-muted">指定 {prize.participantIds.filter(id => known.has(id)).length} 人</span>}
                     {prize.includeWinners && (
                       <span className={`
                         text-xs px-2 py-0.5 rounded-full
@@ -343,18 +361,22 @@ export default function PrizeManager() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm"
-            onClick={() => setShowForm(false)}
+            onClick={() => !checking && setShowForm(false)}
           >
             <motion.div
               initial={{ scale: 0.9, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.9, opacity: 0 }}
               className={`
-                w-full max-w-md p-6 rounded-2xl mx-4
+                w-full max-w-md max-h-[92vh] overflow-y-auto p-6 rounded-2xl mx-4
                 ${'ui-menu'}
               `}
               onClick={(e) => e.stopPropagation()}
             >
+              {checking ? <Checkin employees={employees} finish={signed => {
+                if (signed) setScope([...new Set([...(ids ?? []), ...signed])].join('\n'))
+                setChecking(false)
+              }} /> : <>
               <h3 className={`text-xl font-bold mb-6 ${'text-[var(--text)]'}`}>
                 {editingId ? '编辑奖项' : '添加奖项'}
               </h3>
@@ -445,6 +467,33 @@ export default function PrizeManager() {
                   </div>
                 </div>
 
+                <div className="space-y-2 text-sm">
+                  <div className="flex items-center justify-between">
+                    <label className="flex items-center gap-2">
+                      <input type="checkbox" checked={ids !== undefined} onChange={e => setScope(e.target.checked ? '' : undefined)} />
+                      仅限指定名单
+                    </label>
+                    {typeof window.electronAPI?.startCheckin === 'function' && <button className="ui-btn" disabled={!employees.length} onClick={() => setChecking(true)}>扫码签到</button>}
+                  </div>
+                  {ids && <>
+                    {!!departments.length && <select className="ui-input w-full" value="" onChange={e => {
+                      const added = employees.filter(person => person.department === e.target.value).map(person => person.id)
+                      setScope([...new Set([...ids, ...added])].join('\n'))
+                    }}>
+                      <option value="" disabled>按部门添加人员</option>
+                      {departments.map(d => <option key={d}>{d}</option>)}
+                    </select>}
+                    <textarea className="w-full rounded-xl p-3 bg-black/10 border border-[var(--border)]" rows={3}
+                      placeholder="粘贴 Excel 工号 / 号码列，每行一个，或用逗号分隔" value={scope} onChange={e => setScope(e.target.value)} />
+                    <div className="flex items-center justify-between">
+                      <span>已匹配 {ids.length - unknown.length} / {employees.length} 人</span>
+                      <button className="underline" onClick={() => navigator.clipboard.writeText(ids.join('\n'))}>复制号码</button>
+                    </div>
+                    {unknown.length > 0 && <p className="text-red-400">未匹配 {unknown.length} 个号码，含 {unknown.slice(0, 3).join('、')}</p>}
+                    {!ids.length && <p className="ui-muted">请粘贴号码或扫码签到，保存后生效。</p>}
+                  </>}
+                </div>
+
                 {/* 抽奖池选项 */}
                 <div>
                   <label className={`flex items-center gap-3 cursor-pointer`}>
@@ -477,7 +526,7 @@ export default function PrizeManager() {
                 </button>
                 <button
                   onClick={handleSubmit}
-                  disabled={!formData.name}
+                  disabled={!formData.name.trim() || ids?.length === 0 || !!unknown.length}
                   className={`
                     flex-1 py-3 rounded-xl font-semibold transition-all
                     ${!formData.name
@@ -489,6 +538,7 @@ export default function PrizeManager() {
                   确定
                 </button>
               </div>
+              </>}
             </motion.div>
           </motion.div>
         )}

@@ -19,6 +19,8 @@ export interface Prize {
   count: number          // 中奖人数
   winners: string[]      // 已中奖员工ID列表
   isTemporary: boolean   // 是否为临时加奖
+  participantIds?: string[]
+  winTimes?: (number | null)[] // 与 winners 同序，旧记录可能缺少时间
   includeWinners: boolean // 是否包含已中奖人员
   prizeImage?: string    // 奖品图片 Base64
   prizeImageName?: string // 原文件名

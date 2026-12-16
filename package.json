@@ -24,6 +24,7 @@
     "@tsparticles/react": "^3.0.0",
     "dexie": "^3.2.4",
     "framer-motion": "^10.18.0",
+    "qrcode.react": "^4.2.0",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "react-router-dom": "^6.21.0",

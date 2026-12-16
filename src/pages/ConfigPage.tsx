@@ -1,6 +1,8 @@
 import { useState, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
+import { clearWinnerRecords } from '../utils/commitWinners'
+import ExportWinners from '../components/ExportWinners'
 import DataImport from '../components/DataImport'
 import PrizeManager from '../components/PrizeManager'
 import ThemeSwitcher from '../components/ThemeSwitcher'
@@ -24,8 +26,8 @@ const tabs: Array<{ id: TabType; label: string; icon: IconName }> = [
 export default function ConfigPage() {
   const navigate = useNavigate()
   const [activeTab, setActiveTab] = useState<TabType>('import')
-  const { employees, resetAllWinners, getWinners } = useEmployeeStore()
-  const { prizes, resetAllPrizes } = usePrizeStore()
+  const { employees, getWinners } = useEmployeeStore()
+  const { prizes } = usePrizeStore()
   const { customAssets, eventTitle } = useThemeStore()
 
   const canStart = employees.length > 0 && prizes.length > 0
@@ -38,13 +40,14 @@ export default function ConfigPage() {
     else alert('请先在「人员名单」→ 员工数据管理中为员工设置积分（积分 > 0 方可参与终极大奖）')
   }
 
-  const handleResetLottery = useCallback(() => {
+  const handleResetLottery = useCallback(async () => {
     if (confirm('确定要清除所有抽奖记录吗？\n\n这将重置所有中奖者状态，但不会删除员工和奖项数据。')) {
-      resetAllWinners()
-      resetAllPrizes()
-      alert('抽奖记录已清除！')
+      try {
+        await clearWinnerRecords()
+        alert('抽奖记录已清除！')
+      } catch { alert('清除失败，原记录已保留') }
     }
-  }, [resetAllWinners, resetAllPrizes])
+  }, [])
 
   const hint = employees.length === 0 ? '先导入人员名单' : prizes.length === 0 ? '再添加至少一个奖项' : ''
 
@@ -72,6 +75,7 @@ export default function ConfigPage() {
           </div>
 
           <div className="flex items-center gap-2">
+            {winnersCount > 0 && <ExportWinners label="导出中奖名单" />}
             {winnersCount > 0 && (
               <button type="button" onClick={handleResetLottery} className="ui-btn ui-btn-ghost" title="清除所有抽奖记录">
                 <Icon name="reset" size={16} /> 清除记录

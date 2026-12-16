@@ -12,7 +12,6 @@ interface EmployeeState {
   addEmployee: (employee: Employee) => void
   updateEmployee: (id: string, data: Partial<Employee>) => void
   markAsWinner: (id: string, prizeId: string) => void
-  resetAllWinners: () => void
   clearAll: () => void
   loadFromDB: () => Promise<void>
   saveToDB: () => Promise<void>
@@ -59,18 +58,6 @@ export const useEmployeeStore = create<EmployeeState>((set, get) => ({
           ? { ...emp, isWinner: true, prizeId, winTime: Date.now() }
           : emp
       ),
-    }))
-    get().saveToDB()
-  },
-
-  resetAllWinners: () => {
-    set((state) => ({
-      employees: state.employees.map((emp) => ({
-        ...emp,
-        isWinner: false,
-        prizeId: undefined,
-        winTime: undefined,
-      })),
     }))
     get().saveToDB()
   },

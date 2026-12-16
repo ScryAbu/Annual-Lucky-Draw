@@ -1,9 +1,9 @@
-import { useState, useCallback } from 'react'
+import { useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useEmployeeStore } from '../../stores/employeeStore'
 import { usePrizeStore } from '../../stores/prizeStore'
 import { useThemeStore } from '../../stores/themeStore'
-import { exportWinnersToExcel } from '../../utils/excelParser'
+import ExportWinners from '../ExportWinners'
 
 interface HistoryPanelProps {
   isOpen: boolean
@@ -11,47 +11,19 @@ interface HistoryPanelProps {
 }
 
 export default function HistoryPanel({ isOpen, onToggle }: HistoryPanelProps) {
-  const { getWinners } = useEmployeeStore()
+  const { employees } = useEmployeeStore()
   const { prizes } = usePrizeStore()
   const { theme } = useThemeStore()
   
-  const [isExporting, setIsExporting] = useState(false)
-  
   const isDark = theme.type !== 'minimal-light'
-  const winners = getWinners()
-
-  // 导出中奖名单
-  const handleExport = useCallback(async () => {
-    if (winners.length === 0) return
-
-    setIsExporting(true)
-    try {
-      const exportData = prizes.flatMap(prize => prize.winners.flatMap(id => {
-        const winner = winners.find(e => e.id === id)
-        return winner ? [{ prize: prize.name, id: winner.id, name: winner.name, department: winner.department,
-          winTime: winner.prizeId === prize.id && winner.winTime ? new Date(winner.winTime).toLocaleString('zh-CN') : '' }] : []
-      }))
-
-      const buffer = exportWinnersToExcel(exportData)
-      const now = new Date().toISOString().slice(0, 10)
-      const success = await window.electronAPI.exportExcel(buffer, `中奖名单_${now}.xlsx`)
-      
-      if (success) {
-        alert('导出成功！')
-      }
-    } catch (error) {
-      console.error('Export failed:', error)
-      alert('导出失败，请重试')
-    } finally {
-      setIsExporting(false)
-    }
-  }, [winners, prizes])
-
-  // 按奖项分组
-  const groupedWinners = prizes.map((prize) => ({
-    prize,
-    winners: winners.filter((w) => prize.winners.includes(w.id)),
-  })).filter((g) => g.winners.length > 0)
+  const count = prizes.reduce((n, p) => n + p.winners.length, 0)
+  const groupedWinners = useMemo(() => {
+    if (!isOpen) return []
+    const byId = new Map(employees.map(e => [e.id, e]))
+    return prizes.filter(p => p.winners.length).map(prize => ({
+      prize, winners: prize.winners.flatMap(id => byId.get(id) ?? []),
+    }))
+  }, [isOpen, employees, prizes])
 
   return (
     <>
@@ -64,12 +36,12 @@ export default function HistoryPanel({ isOpen, onToggle }: HistoryPanelProps) {
           fixed right-4 top-1/2 -translate-y-1/2 z-40
           px-2 py-4 rounded-l-xl
           ${isDark ? 'bg-white/10 text-white' : 'bg-gray-100 text-gray-800'}
-          ${isOpen ? 'translate-x-80' : ''}
+          ${isOpen ? '-translate-x-80' : ''}
           transition-transform duration-300
         `}
       >
         <span className="writing-vertical">
-          {isOpen ? '▶' : '◀'} 中奖记录 ({winners.length})
+          {isOpen ? '▶' : '◀'} 中奖记录 ({count})
         </span>
       </motion.button>
 
@@ -97,26 +69,13 @@ export default function HistoryPanel({ isOpen, onToggle }: HistoryPanelProps) {
               <h3 className={`font-bold ${'text-[var(--text)]'}`}>
                 中奖记录
               </h3>
-              <button
-                onClick={handleExport}
-                disabled={winners.length === 0 || isExporting}
-                className={`
-                  px-3 py-1 rounded-lg text-sm font-medium transition-all
-                  ${winners.length === 0 || isExporting
-                    ? 'bg-gray-500/30 text-gray-500 cursor-not-allowed'
-                    : isDark
-                      ? 'bg-indigo-600 text-white hover:bg-indigo-500'
-                      : 'bg-blue-600 text-white hover:bg-blue-500'
-                  }
-                `}
-              >
-                {isExporting ? '导出中...' : '导出 Excel'}
-              </button>
+              <ExportWinners />
+              <button className="ui-btn" aria-label="关闭中奖记录" onClick={onToggle}>×</button>
             </div>
 
             {/* 列表 */}
             <div className="flex-1 overflow-auto p-4">
-              {winners.length === 0 ? (
+              {count === 0 ? (
                 <div className={`text-center py-12 ${'text-[var(--subtle)]'}`}>
                   <div className="text-4xl mb-2">🎯</div>
                   <p>暂无中奖记录</p>

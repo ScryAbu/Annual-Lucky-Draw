@@ -29,7 +29,7 @@ export default function LotteryScene({
 }: LotterySceneProps) {
   return (
     <div className="w-full h-full">
-      <Canvas dpr={[1, 1.5]} gl={{ antialias: true }}>
+      <Canvas dpr={employees.length > 180 ? 1 : [1, 1.5]} gl={{ antialias: true }}>
         <PerspectiveCamera makeDefault position={[0, 0, 10]} fov={50} />
         
         <ambientLight intensity={0.5} />

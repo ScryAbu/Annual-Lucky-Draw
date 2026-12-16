@@ -2,7 +2,8 @@ import { Employee, Prize, SceneEffectType } from '../types'
 
 export function eligibleEmployees(employees: Employee[], prize: Prize): Employee[] {
   const previous = new Set(prize.winners)
-  return employees.filter(e => !previous.has(e.id) && (prize.includeWinners || !e.isWinner))
+  const allowed = prize.participantIds && new Set(prize.participantIds)
+  return employees.filter(e => (!allowed || allowed.has(e.id)) && !previous.has(e.id) && (prize.includeWinners || !e.isWinner))
 }
 
 export function randomUnit(): number {
@@ -16,7 +17,14 @@ export function drawEmployees(pool: Employee[], count: number, weighted = false,
   const remaining = [...pool]
   const winners: Employee[] = []
   for (let n = 0; n < count; n++) {
-    const weights = remaining.map(e => weighted ? Math.max(1, Math.min(100, e.weight ?? 1)) : 1)
+    if (!weighted) {
+      const index = Math.floor(random() * remaining.length)
+      winners.push(remaining[index])
+      remaining[index] = remaining[remaining.length - 1]
+      remaining.pop()
+      continue
+    }
+    const weights = remaining.map(e => Math.max(1, Math.min(100, e.weight ?? 1)))
     const total = weights.reduce((a, b) => a + b, 0)
     let ticket = random() * total
     let index = weights.length - 1
@@ -83,4 +91,17 @@ export const SCENE_PAGE_SIZE = 180
 export function scenePage<T>(people: T[], page: number): T[] {
   const pages = Math.max(1, Math.ceil(people.length / SCENE_PAGE_SIZE))
   return people.slice((page % pages) * SCENE_PAGE_SIZE, (page % pages + 1) * SCENE_PAGE_SIZE)
+}
+
+/** 连续窗口按槽位排列，跨过名单末尾时保持卡片数量不变。 */
+export function sceneWindow(pool: Employee[], offset: number, winners: Employee[]): Employee[] {
+  const size = Math.min(pool.length, SCENE_PAGE_SIZE)
+  const start = pool.length > size ? offset : 0
+  const visible = Array.from({ length: size }, (_, slot) =>
+    pool[(start + (slot + size - start % size) % size) % pool.length])
+  if (!winners.length) return visible
+  const present = new Set(visible.map(e => e.id))
+  const winning = new Set(winners.map(e => e.id))
+  const missing = winners.filter(e => !present.has(e.id))
+  return visible.map(e => !winning.has(e.id) && missing.length ? missing.pop()! : e)
 }

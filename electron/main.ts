@@ -1,4 +1,5 @@
 import { app, BrowserWindow, ipcMain, dialog, screen } from 'electron'
+import { checkinSession, localAddresses } from './checkin'
 import { join } from 'path'
 import { readFile, readdir } from 'fs/promises'
 import { writeFileSync } from 'fs'
@@ -9,6 +10,23 @@ const smokeTest = process.argv.includes('--smoke-test')
 const isDev = process.env.NODE_ENV === 'development' || !app.isPackaged
 
 let mainWindow: BrowserWindow | null = null
+
+let checkin: ReturnType<typeof checkinSession> | undefined
+function stopCheckin() {
+  const ids = checkin?.stop() ?? []
+  checkin = undefined
+  return ids
+}
+ipcMain.handle('checkin', (event, action: string, address?: string, roster?: [string, string][]) => {
+  if (event.sender !== mainWindow?.webContents) throw new Error('仅控制台可管理签到')
+  if (action === 'addresses') return localAddresses()
+  if (action === 'stop') return stopCheckin()
+  if (action === 'count') return checkin?.ids.size ?? 0
+  if (action !== 'start' || !address || !localAddresses().includes(address) || !roster?.length) throw new Error('请检查局域网和人员名单')
+  stopCheckin()
+  checkin = checkinSession(roster)
+  return checkin.start(address)
+})
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -28,6 +46,8 @@ function createWindow() {
     backgroundColor: '#0f172a',
   })
 
+  mainWindow.webContents.on('did-start-loading', stopCheckin)
+  mainWindow.webContents.on('render-process-gone', stopCheckin)
   // 窗口准备好后显示
   mainWindow.once('ready-to-show', () => {
     if (!smokeTest) mainWindow?.show()
@@ -52,6 +72,7 @@ function createWindow() {
   }
 
   mainWindow.on('closed', () => {
+    stopCheckin()
     mainWindow = null
     screenWindow?.close()
   })
@@ -195,8 +216,7 @@ ipcMain.handle('export-excel', async (_event, data: ArrayBuffer, defaultName: st
     writeFileSync(result.filePath, Buffer.from(data))
     return true
   } catch (error) {
-    console.error('Failed to export Excel:', error)
-    return false
+    throw new Error('无法写入中奖名单')
   }
 })
 

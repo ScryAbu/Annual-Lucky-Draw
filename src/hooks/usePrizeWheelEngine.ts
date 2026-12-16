@@ -1,6 +1,6 @@
 import { useCallback, useRef, useEffect, useState } from 'react'
 import { commitWinners } from '../utils/commitWinners'
-import { randomUnit } from '../utils/draw'
+import { eligibleEmployees, randomUnit } from '../utils/draw'
 import { usePrizeStore } from '../stores/prizeStore'
 import { Employee, Prize } from '../types'
 
@@ -27,6 +27,7 @@ export function usePrizeWheelEngine() {
 
   // 手动选择员工
   const selectEmployee = useCallback((employee: Employee) => {
+    if (lock.current) return
     setSelectedEmployee(employee)
     selectedEmployeeRef.current = employee
     setStatus('idle') // 选择完员工后回到idle，等待开始抽奖
@@ -40,7 +41,8 @@ export function usePrizeWheelEngine() {
       return false
     }
 
-    const availablePrizes = getAvailablePrizes()
+    const person = selectedEmployeeRef.current
+    const availablePrizes = getAvailablePrizes().filter(p => eligibleEmployees([person], p).length)
     if (availablePrizes.length === 0) {
       alert('没有可用的奖品！')
       return false

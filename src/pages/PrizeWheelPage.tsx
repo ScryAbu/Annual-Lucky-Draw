@@ -1,3 +1,5 @@
+import { usePeoplePage } from '../components/PeoplePager'
+import { eligibleEmployees } from '../utils/draw'
 import { useState, useCallback, useMemo, useRef, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
@@ -12,8 +14,8 @@ import { PresentationControls } from '../components/PresentationControls'
 
 export default function PrizeWheelPage() {
   const navigate = useNavigate()
-  const { getAvailablePool } = useEmployeeStore()
-  const { getAvailablePrizes } = usePrizeStore()
+  const { employees } = useEmployeeStore()
+  const { prizes, getAvailablePrizes } = usePrizeStore()
   const { theme, customAssets, eventTitle } = useThemeStore()
   
   const {
@@ -46,8 +48,16 @@ export default function PrizeWheelPage() {
   const isChineseRed = theme.type === 'chinese-red'
 
   // 获取可用员工和奖品数量
-  const availableEmployees = getAvailablePool(false)
-  const currentAvailablePrizes = availablePrizes.length > 0 ? availablePrizes : getAvailablePrizes()
+  const availableEmployees = useMemo(() => {
+    const ids = new Set<string>()
+    for (const prize of getAvailablePrizes()) {
+      for (const person of eligibleEmployees(employees, prize)) ids.add(person.id)
+    }
+    return employees.filter(e => ids.has(e.id))
+  }, [employees, prizes, getAvailablePrizes])
+  const page = usePeoplePage(availableEmployees)
+  const currentAvailablePrizes = availablePrizes.length > 0 ? availablePrizes :
+    getAvailablePrizes().filter(p => !selectedEmployee || eligibleEmployees([selectedEmployee], p).length)
 
   // 快捷键控制
   useKeyboardControl({
@@ -227,8 +237,9 @@ export default function PrizeWheelPage() {
               👤 请选择抽奖人
             </h2>
             
+            {page.controls}
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 max-h-[400px] overflow-y-auto">
-              {availableEmployees.map((emp) => (
+              {page.rows.map((emp) => (
                 <motion.button
                   key={emp.id}
                   whileHover={{ scale: 1.05 }}
@@ -259,6 +270,7 @@ export default function PrizeWheelPage() {
               ${isDark ? 'bg-indigo-600/80 border-2 border-indigo-400' : 'bg-blue-500/80 border-2 border-blue-400'}
             `}>
               <ParticipantInfo employee={selectedEmployee} />
+              <button className="mt-3 underline" onClick={() => { closeResult(); setShowEmployeeSelector(true) }}>重新选择</button>
             </div>
           </motion.div>
         )}
