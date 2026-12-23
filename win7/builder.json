@@ -1,0 +1,13 @@
+{
+  "extends": "./electron-builder.json",
+  "appId": "com.lottery.legacy",
+  "productName": "年会抽奖 Win7",
+  "extraMetadata": { "productName": "年会抽奖 Win7" },
+  "electronVersion": "22.3.27",
+  "directories": { "output": "release/win7" },
+  "win": {
+    "target": [{ "target": "nsis", "arch": ["x64"] }],
+    "artifactName": "Annual-Lucky-Draw-${version}-Win7-x64-Setup.${ext}"
+  },
+  "nsis": { "shortcutName": "年会抽奖 Win7" }
+}

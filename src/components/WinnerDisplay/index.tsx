@@ -29,8 +29,9 @@ export default function WinnerDisplay({
 }: WinnerDisplayProps) {
   const options = useThemeStore(s => s.displayOptions)
   useEffect(() => {
+    if (options.lowPower) return
     particlesReady ??= initParticlesEngine(async (engine) => { await loadSlim(engine) })
-  }, [])
+  }, [options.lowPower])
 
   const isLight = themeType === 'minimal-light'
   const isChineseRed = themeType === 'chinese-red'
@@ -85,7 +86,7 @@ export default function WinnerDisplay({
                   : 'radial-gradient(900px 600px at 50% 40%, rgba(40,30,90,.82), rgba(5,6,16,.94))',
             }}
           />
-          <Particles id="winner-confetti" className="absolute inset-0" options={particlesOptions} />
+          {!options.lowPower && <Particles id="winner-confetti" className="absolute inset-0" options={particlesOptions} />}
 
           <motion.div
             initial={{ scale: 0.92, opacity: 0, y: 20 }}

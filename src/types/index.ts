@@ -9,6 +9,8 @@ export interface Employee {
   prizeId?: string     // 中奖奖项ID
   winTime?: number     // 中奖时间戳
   points?: number      // 积分（用于终极大奖权重，默认为 0）
+  groups?: string[]
+  excluded?: boolean
   weight?: number      // 常规抽奖权重，1–100；等概率模式忽略
 }
 
@@ -19,6 +21,7 @@ export interface Prize {
   count: number          // 中奖人数
   winners: string[]      // 已中奖员工ID列表
   isTemporary: boolean   // 是否为临时加奖
+  excludedIds?: string[]
   participantIds?: string[]
   winTimes?: (number | null)[] // 与 winners 同序，旧记录可能缺少时间
   includeWinners: boolean // 是否包含已中奖人员
@@ -35,6 +38,7 @@ export type SceneEffectType = 'sphere' | 'helix' | 'starfield' | 'matrix'
 
 // 显示信息控制选项
 export interface DisplayOptions {
+  lowPower?: boolean
   showPhoto: boolean
   showId: boolean    // 是否显示工号
   showDepartment: boolean  // 是否显示部门
@@ -93,7 +97,7 @@ export const IPC_CHANNELS = {
   SELECT_EXCEL: 'select-excel',
   SELECT_PHOTOS_FOLDER: 'select-photos-folder',
   READ_FILE: 'read-file',
-  READ_PHOTOS: 'read-photos',
+  READ_PHOTO: 'read-photo',
   EXPORT_EXCEL: 'export-excel',
   SELECT_IMAGE: 'select-image',
 } as const

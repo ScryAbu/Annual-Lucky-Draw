@@ -1,3 +1,4 @@
+import { splitList } from './participants'
 import * as XLSX from 'xlsx'
 import { Employee, Prize, FieldMapping, DEFAULT_FIELD_MAPPING, ExcelRow } from '../types'
 
@@ -60,6 +61,14 @@ export const autoDetectFieldMapping = (headers: string[]): FieldMapping => {
   return mapping
 }
 
+function parseExclusion(value: unknown) {
+  const text = String(value ?? '').trim().toLowerCase()
+  if (!text) return undefined
+  if (['是', '1', 'true', 'yes'].includes(text)) return true
+  if (['否', '0', 'false', 'no'].includes(text)) return false
+  throw new Error('全局排除列请填写是或否')
+}
+
 // 将 Excel 数据转换为员工数据
 export const convertToEmployees = (
   data: ExcelRow[],
@@ -75,6 +84,8 @@ export const convertToEmployees = (
         name: String(row[mapping.name] ?? '').trim(),
         department: String(row[mapping.department] || ''),
         photoFile: String(row[mapping.photoFile] || ''),
+        groups: row['分组'] == null ? undefined : splitList(String(row['分组'])),
+        excluded: parseExclusion(row['全局排除']),
         isWinner: false,
         weight: Math.max(1, Math.min(100, Number(row['权重'] ?? row['weight']) || 1)),
         points: typeof points === 'number' && Number.isFinite(points) && points >= 0 ? points : 0,

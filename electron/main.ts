@@ -122,51 +122,24 @@ ipcMain.handle('select-excel', async () => {
   }
 })
 
-// 选择照片文件夹
-ipcMain.handle('select-photos-folder', async () => {
-  const result = await dialog.showOpenDialog(mainWindow!, {
-    title: '选择照片文件夹',
-    properties: ['openDirectory'],
+// 只允许读取最近一次由用户选择的目录内的普通图片文件。每次传一张，避免整批原片驻留。
+let photoFolder = ''
+let photoNames = new Set<string>()
+ipcMain.handle('select-photos-folder', async event => {
+  if (event.sender !== mainWindow?.webContents) return null
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: '选择照片文件夹', properties: ['openDirectory'],
   })
-  
-  if (result.canceled || result.filePaths.length === 0) {
-    return null
-  }
-  
-  return result.filePaths[0]
+  if (result.canceled || !result.filePaths.length) return null
+  const folder = result.filePaths[0]
+  const files = await readdir(folder, { withFileTypes: true })
+  photoFolder = folder
+  photoNames = new Set(files.filter(f => f.isFile() && /\.(jpe?g|png|gif|webp|bmp)$/i.test(f.name)).map(f => f.name))
+  return [...photoNames]
 })
-
-// 读取文件夹中的照片
-ipcMain.handle('read-photos', async (_event, folderPath: string) => {
-  try {
-    const files = await readdir(folderPath)
-    const imageExtensions = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp']
-    
-    const photos: Array<{ name: string; data: string }> = []
-    
-    for (const file of files) {
-      const ext = file.substring(file.lastIndexOf('.')).toLowerCase()
-      if (imageExtensions.includes(ext)) {
-        const filePath = join(folderPath, file)
-        const buffer = await readFile(filePath)
-        const base64 = buffer.toString('base64')
-        const mimeType = ext === '.png' ? 'image/png' : 
-                        ext === '.gif' ? 'image/gif' : 
-                        ext === '.webp' ? 'image/webp' : 
-                        'image/jpeg'
-        
-        photos.push({
-          name: file,
-          data: `data:${mimeType};base64,${base64}`,
-        })
-      }
-    }
-    
-    return photos
-  } catch (error) {
-    console.error('Failed to read photos:', error)
-    return []
-  }
+ipcMain.handle('read-photo', async (event, name: string) => {
+  if (event.sender !== mainWindow?.webContents || !photoNames.has(name)) throw new Error('无效照片')
+  return readFile(join(photoFolder, name))
 })
 
 // 选择单张图片

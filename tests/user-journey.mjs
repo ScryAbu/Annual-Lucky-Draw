@@ -13,10 +13,12 @@ await rm(fx, { recursive: true, force: true })
 await mkdir(join(fx, 'photos'), { recursive: true })
 
 // ---------- 测试素材 ----------
-const N = 220
+const photoCount = Number(process.env.PHOTO_COUNT || 24)
+const N = Math.max(220, photoCount)
 const rows = Array.from({ length: N }, (_, i) => ({
   工号: `E${String(i + 1).padStart(4, '0')}`, 姓名: `员工${i + 1}`, 部门: ['研发部', '市场部', '财务部'][i % 3],
-  照片文件名: i < 24 ? `p${i + 1}.jpg` : '', 积分: i < 10 ? 10 + i : 0,
+  分组: i < 200 ? "首组、嘉宾" : "次组", 全局排除: i === 0 ? "是" : "否",
+  照片文件名: i < photoCount ? `p${i + 1}.jpg` : '', 积分: i < 10 ? 10 + i : 0,
 }))
 const wb = XLSX.utils.book_new()
 XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), '名单')
@@ -31,7 +33,8 @@ function wav(freq, secs = 4) {
 }
 for (const [name, f] of [['idle.wav', 330], ['roll.wav', 440], ['win.wav', 660]]) await writeFile(join(fx, name), wav(f))
 
-const app = await electron.launch({ executablePath: resolve(process.env.LOTTERY_EXE), args: [`--user-data-dir=${resolve(process.env.TEST_PROFILE)}`] })
+const hidden = process.env.HIDDEN_IMPORT === '1'
+const app = await electron.launch({ executablePath: resolve(process.env.LOTTERY_EXE), args: [...(hidden ? ['--smoke-test'] : []), `--user-data-dir=${resolve(process.env.TEST_PROFILE)}`] })
 const errors = []
 const watch = page => {
   page.on('pageerror', e => errors.push(`[pageerror ${page.url().split('#')[1]}] ${e.message}`))
@@ -44,6 +47,7 @@ const step = name => console.log(`• ${name}`)
 
 try {
   const main = await app.firstWindow()
+  if (hidden) assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible()), false)
   watch(main)
   await main.getByRole('button', { name: /人员名单/ }).waitFor({ timeout: 60000 })
 
@@ -57,6 +61,13 @@ try {
     return c.toDataURL('image/jpeg', 0.95).split(',')[1]
   }), 24)
   await Promise.all(photos.map((b64, i) => writeFile(join(fx, 'photos', `p${i + 1}.jpg`), Buffer.from(b64, 'base64'))))
+  for (let i = 24; i < photoCount; i++) {
+    const image = Buffer.from(photos[i % 24], 'base64')
+    const padding = Buffer.alloc(Number(process.env.PHOTO_PADDING || 0))
+    await writeFile(join(fx, 'photos', 'p' + (i + 1) + '.jpg'), Buffer.concat([image, padding]))
+  }
+  await writeFile(join(fx, 'photos', 'E0001.png'), 'bad image')
+  await writeFile(join(fx, 'photos', 'unmatched.jpg'), 'ignored')
   const rawPhotoSize = (await stat(join(fx, 'photos', 'p1.jpg'))).size
 
   // 主进程：文件对话框改为返回测试素材
@@ -95,7 +106,8 @@ try {
   step('导入 Excel + 照片文件夹（覆盖导入）')
   await main.getByText('点击选择 Excel 文件（.xlsx / .xls）').click()
   await main.getByText('点击选择照片所在文件夹').click()
-  await sleep(3000)
+  await main.getByText('已加载 ' + photoCount + ' 张照片').waitFor({ timeout: 240000 })
+  await main.getByText(/跳过 1 张/).waitFor()
   await main.getByRole('button', { name: /覆盖导入/ }).click()
   await main.getByText('导入成功！').waitFor({ timeout: 20000 })
   await main.getByRole('banner').getByText(`${N} 人`, { exact: true }).waitFor()
@@ -106,10 +118,20 @@ try {
     const withPhoto = q.result.filter(e => e.photoData)
     return { count: q.result.length, withPhoto: withPhoto.length, maxPhoto: Math.max(...withPhoto.map(e => e.photoData.length)), points: q.result.filter(e => e.points > 0).length }
   })
-  assert.equal(stored.count, N); assert.equal(stored.withPhoto, 24); assert.equal(stored.points, 10)
+  assert.equal(stored.count, N); assert.equal(stored.withPhoto, photoCount); assert.equal(stored.points, 10)
   assert.ok(stored.maxPhoto < rawPhotoSize, `照片应被压缩：${stored.maxPhoto} vs 原图 ${rawPhotoSize}`)
   console.log(`  照片原图 ${(rawPhotoSize / 1024).toFixed(0)}KB → 入库 ${(stored.maxPhoto * 0.75 / 1024).toFixed(0)}KB`)
 
+  console.log('已核验入库照片', stored.withPhoto)
+  step('分组与全局排除')
+  await main.getByText(/分组与全局排除 · 3 组 · 已排除 1 人/).click()
+  await main.getByPlaceholder('分组名称').fill('测试分组')
+  await main.getByPlaceholder(/粘贴工号或号码/).fill('E0001,E0002,E0003')
+  await main.getByText('保存分组').click()
+  await main.getByLabel('管理名单').selectOption('all')
+  await main.getByPlaceholder(/粘贴工号或号码/).fill('E0001,E0002')
+  await main.getByText('保存全局排除').click()
+  await main.getByText(/分组与全局排除 · 4 组 · 已排除 2 人/).waitFor()
   step('导出名单 Excel')
   await main.getByRole('button', { name: /导出/ }).first().click()
   await waitFile(join(fx, 'export.xlsx'))
@@ -123,6 +145,13 @@ try {
     await main.getByPlaceholder('如：一等奖、特等奖').fill(name)
     const num = main.locator('input[type=number]').first()
     await num.fill(count)
+    if (name === '一等奖') {
+      await main.getByText('仅限指定名单').click()
+      await main.getByLabel('按分组添加人员').selectOption('首组')
+      await main.getByText(/本奖项排除名单/).click()
+      await main.getByPlaceholder(/粘贴工号或号码/).fill('E0003')
+      await main.getByText(/常规可抽 197 人/).waitFor()
+    }
     await main.getByRole('button', { name: '确定', exact: true }).click()
     await main.getByText(name, { exact: true }).first().waitFor()
   }
@@ -131,10 +160,18 @@ try {
   step('外观：标题、显示预设、主题切换')
   await main.getByRole('button', { name: /外观设置/ }).click()
   await main.getByPlaceholder(/请输入活动标题/).fill('测试年会')
+  const legacy = await main.evaluate(() => window.electronAPI.legacy)
+  assert.equal(await main.getByLabel(/低配置模式/).isChecked(), legacy)
+  await main.getByLabel(/低配置模式/).check()
   await main.getByText('只显示姓名', { exact: true }).click()
   await main.getByText('全部显示', { exact: true }).click()
   await main.getByRole('heading', { name: '测试年会' }).waitFor()
 
+  if (hidden) {
+    assert.deepEqual(errors, [])
+    assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible()), false)
+    console.log('隐藏窗口名单、照片、奖项与低配置验收通过')
+  } else {
   step('音效：选三段音乐、循环开关、试听开/停')
   await main.getByRole('button', { name: /音效设置/ }).click()
   for (let i = 0; i < 3; i++) await main.getByRole('button', { name: /选择音频文件/ }).first().click()
@@ -208,7 +245,7 @@ try {
   await main.getByText(/中奖记录/).first().click()
   await main.getByText('员工', { exact: false }).first().waitFor()
   await main.getByText(/中奖记录/).first().click()
-  for (let i = 0; i < 5; i++) await main.getByText('可抽奖人数').click()
+  await main.getByText('可抽奖人数').click({ clickCount: 5, delay: 45 })
   await main.getByText('高级设置').waitFor()
   await main.keyboard.press('Escape')
   await main.mouse.click(20, 20)
@@ -266,6 +303,7 @@ try {
   const real = errors.filter(e => !/Autofill|DevTools|Electron Security Warning|THREE\.WebGLRenderer: Context Lost/.test(e))
   if (real.length) { console.log('页面错误：\n' + real.join('\n')); process.exitCode = 1 }
   else console.log('用户流程验收通过，无页面错误')
+  }
 } finally {
   await app.close()
 }

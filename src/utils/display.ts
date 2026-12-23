@@ -2,6 +2,7 @@ import { Employee, DisplayOptions } from '../types'
 import type { PhotoSource } from './photoCache'
 
 export const DEFAULT_DISPLAY: DisplayOptions = {
+  lowPower: typeof window !== 'undefined' && !!window.electronAPI?.legacy,
   showId: true, showName: true, showDepartment: true, showPhoto: true,
 }
 

@@ -7,11 +7,13 @@ import { useRigStore } from '../stores/rigStore'
 const image = z.string().regex(/^data:image\/(png|jpeg|jpg|gif|webp|bmp);base64,/).optional()
 const employee = z.object({
   id: z.string().trim().min(1), name: z.string(), department: z.string(), photoFile: z.string(),
+  groups: z.array(z.string()).optional(), excluded: z.boolean().optional(),
   photoData: image, isWinner: z.boolean(), prizeId: z.string().optional(), winTime: z.number().finite().optional(),
   points: z.number().finite().nonnegative().optional(), weight: z.number().finite().min(1).max(100).optional(),
 })
 const prize = z.object({
   id: z.string().min(1), name: z.string().min(1), count: z.number().int().positive(),
+  excludedIds: z.array(z.string().min(1)).optional(),
   participantIds: z.array(z.string().min(1)).optional(), winTimes: z.array(z.number().finite().nullable()).optional(),
   winners: z.array(z.string()), isTemporary: z.boolean(), includeWinners: z.boolean(),
   prizeImage: image, prizeImageName: z.string().optional(), order: z.number().int().nonnegative(),
@@ -23,7 +25,7 @@ export const backupSchema = z.object({
   settings: z.object({
     themeType: z.enum(['tech-dark', 'minimal-light', 'chinese-red']), background: image, logo: image,
     eventTitle: z.string().max(30),
-    displayOptions: z.object({ showPhoto: z.boolean(), showId: z.boolean(), showName: z.boolean(), showDepartment: z.boolean() }),
+    displayOptions: z.object({ lowPower: z.boolean().optional(), showPhoto: z.boolean(), showId: z.boolean(), showName: z.boolean(), showDepartment: z.boolean() }),
     rotationSpeed: z.number().finite().min(0.5).max(6),
     sphereScale: z.number().finite().min(0.7).max(2.0).optional(),
     sceneEffect: z.enum(['sphere', 'helix', 'starfield', 'matrix']).optional(),

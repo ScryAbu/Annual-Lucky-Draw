@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 
 // 定义暴露给渲染进程的 API
 const electronAPI = {
+  legacy: process.versions.electron.startsWith('22.'),
   checkinAddresses: () => ipcRenderer.invoke('checkin', 'addresses'),
   startCheckin: (address: string, roster: [string, string][]) => ipcRenderer.invoke('checkin', 'start', address, roster),
   stopCheckin: () => ipcRenderer.invoke('checkin', 'stop'),
@@ -26,15 +27,9 @@ const electronAPI = {
   } | null> => ipcRenderer.invoke('select-excel'),
   
   // 选择照片文件夹
-  selectPhotosFolder: (): Promise<string | null> => 
-    ipcRenderer.invoke('select-photos-folder'),
-  
-  // 读取照片文件夹
-  readPhotos: (folderPath: string): Promise<Array<{
-    name: string
-    data: string
-  }>> => ipcRenderer.invoke('read-photos', folderPath),
-  
+  selectPhotosFolder: () => ipcRenderer.invoke('select-photos-folder'),
+  readPhoto: (name: string) => ipcRenderer.invoke('read-photo', name),
+
   // 选择单张图片
   selectImage: (): Promise<{
     name: string

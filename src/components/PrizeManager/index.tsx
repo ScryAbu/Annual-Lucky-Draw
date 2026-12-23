@@ -1,4 +1,7 @@
 import { clearWinnerRecords } from '../../utils/commitWinners'
+import { NumberList } from '../RosterRules'
+import { splitList } from '../../utils/participants'
+import { eligibleEmployees } from '../../utils/draw'
 import Checkin from './Checkin'
 import { useEmployeeStore } from '../../stores/employeeStore'
 import { useState, useMemo, useCallback } from 'react'
@@ -31,6 +34,9 @@ export default function PrizeManager() {
   const employees = useEmployeeStore(s => s.employees)
   const [checking, setChecking] = useState(false)
   const [scope, setScope] = useState<string>()
+  const [excluded, setExcluded] = useState('')
+  const excludedIds = splitList(excluded)
+  const groups = useMemo(() => [...new Set(employees.flatMap(e => e.groups ?? []))], [employees])
   const departments = useMemo(() => [...new Set(employees.map(e => e.department).filter(Boolean))], [employees])
   const known = useMemo(() => new Set(employees.map(e => e.id)), [employees])
   const ids = useMemo(() => scope === undefined ? undefined :
@@ -48,6 +54,7 @@ export default function PrizeManager() {
 
   // 打开新增表单
   const handleAdd = useCallback(() => {
+    setExcluded('')
     setScope(undefined)
     setEditingId(null)
     setFormData(defaultFormData)
@@ -56,6 +63,7 @@ export default function PrizeManager() {
 
   // 打开编辑表单
   const handleEdit = useCallback((prize: Prize) => {
+    setExcluded(prize.excludedIds?.join('\n') ?? '')
     setScope(prize.participantIds?.join('\n'))
     setEditingId(prize.id)
     setFormData({
@@ -87,7 +95,8 @@ export default function PrizeManager() {
 
     if (ids && (!ids.length || unknown.length)) return alert('请填写有效的参与号码')
     if (formData.count < (prizes.find(p => p.id === editingId)?.winners.length ?? 0)) return alert('名额不能少于已中奖人数')
-    const data = { ...formData, name: formData.name.trim(), participantIds: ids }
+    if (excludedIds.some(id => !known.has(id))) return alert('排除名单中有未匹配号码，请核对')
+    const data = { ...formData, excludedIds, name: formData.name.trim(), participantIds: ids }
     if (editingId) {
       updatePrize(editingId, data)
     } else {
@@ -293,6 +302,7 @@ export default function PrizeManager() {
                         临时
                       </span>
                     )}
+                    {!!prize.excludedIds?.length && <span className="text-xs ui-muted">排除 {prize.excludedIds.length} 人</span>}
                     {prize.participantIds && <span className="text-xs ui-muted">指定 {prize.participantIds.filter(id => known.has(id)).length} 人</span>}
                     {prize.includeWinners && (
                       <span className={`
@@ -476,6 +486,13 @@ export default function PrizeManager() {
                     {typeof window.electronAPI?.startCheckin === 'function' && <button className="ui-btn" disabled={!employees.length} onClick={() => setChecking(true)}>扫码签到</button>}
                   </div>
                   {ids && <>
+                    {!!groups.length && <select className="ui-input w-full" aria-label="按分组添加人员" value="" onChange={e => {
+                      const added = employees.filter(person => person.groups?.includes(e.target.value)).map(person => person.id)
+                      setScope([...new Set([...ids, ...added])].join('\n'))
+                    }}>
+                      <option value="" disabled>按分组添加人员</option>
+                      {groups.map(g => <option key={g}>{g}</option>)}
+                    </select>}
                     {!!departments.length && <select className="ui-input w-full" value="" onChange={e => {
                       const added = employees.filter(person => person.department === e.target.value).map(person => person.id)
                       setScope([...new Set([...ids, ...added])].join('\n'))
@@ -494,6 +511,14 @@ export default function PrizeManager() {
                   </>}
                 </div>
 
+                <details className="text-sm space-y-2">
+                  <summary className="cursor-pointer">本奖项排除名单 · {excludedIds.length} 人</summary>
+                  <NumberList people={employees} value={excluded} onChange={setExcluded} />
+                </details>
+                <p className="text-xs ui-muted">常规可抽 {eligibleEmployees(employees, {
+                  ...formData, id: editingId ?? '', order: 0, participantIds: ids, excludedIds,
+                  winners: prizes.find(p => p.id === editingId)?.winners ?? [],
+                }).length} 人 · 排除优先于指定名单和返场</p>
                 {/* 抽奖池选项 */}
                 <div>
                   <label className={`flex items-center gap-3 cursor-pointer`}>

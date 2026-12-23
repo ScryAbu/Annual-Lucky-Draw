@@ -422,6 +422,10 @@ export default function ThemeSwitcher() {
         </h3>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <label className="col-span-full flex items-center gap-3 ui-muted cursor-pointer">
+            <input type="checkbox" checked={!!displayOptions.lowPower} onChange={e => setDisplayOptions({ lowPower: e.target.checked })} />
+            低配置模式 · 同屏最多 60 人，降低分辨率并关闭粒子特效，抽奖人数和概率不变
+          </label>
           {/* 左侧：字段开关、预设、尺寸与转速 */}
           <div className="lg:col-span-7 space-y-5">
             <div>

@@ -13,6 +13,9 @@
 - `npm run typecheck`、`npm test`、`npm run build:web` 是代码验证入口；桌面打包为 `npm run dist:win` / `npm run dist:mac`。
 - 完整用户流程验收（打包版，文件对话框替换为测试素材）：tests/user-journey.mjs，需 TEST_PROFILE、FIXTURES、LOTTERY_EXE。
 - 发版：CI（.github/workflows/build.yml，windows-latest + macos-15）在推送后产出两端安装包，用 `gh run download` 取 macOS 产物上传 Release；`gh` 访问 API 需走代理 127.0.0.1:7897；Release 附件名必须是英文（GitHub 会删掉中文字符）。
+- Win7 x64 兼容版按需独立构建（win7/builder.json，npm run dist:win7，产物 release/win7/），不随标准版自动更新。验证时优先用 HIDDEN_IMPORT=1 + PHOTO_COUNT 指定照片数运行 tests/user-journey.mjs，隔离目录要求同上，不操作用户桌面。
+- 百度网盘发布只用 NAS 上的 OpenList 命令行工具，不操作个人电脑的网盘客户端或浏览器。按私有设备台账 home-nas.md 的 OpenList 条目定位 SSH 别名和 upload_openlist_tree.py，令牌只在 NAS 内存中获取，禁止打印、落盘和提交。
+- 先用 /api/fs/list 刷新核对原分享 /百度网盘/Annual-Lucky-Draw。只上传与 GitHub Release 校验一致的安装文件，标准包放无 v 的版本号子目录，兼容包放 Win7/。用 check_directory 创建缺失子目录，remote_object 查冲突，upload_file 上传（禁止覆盖），刷新列表核对文件名、大小与可用哈希。沿用原分享，保留旧版，不上传测试目录、名单或构建中间文件。
 - 浏览器回归见 tests/browser-smoke.mjs，TEST_PROFILE 必须是登记过的隔离目录，不得使用个人浏览器配置。
 - macOS 安装包在 macOS 构建；CI 产物未经签名/公证，不等同于已经过实机安装验收。
 - 构建产物在 release/，不提交安装包、个人名单、照片、活动配置或本地浏览器资料。

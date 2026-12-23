@@ -172,25 +172,26 @@ export default function LotterySphere({ employees, isRolling, winners, primaryCo
   const speedRef = useRef(0)
   const [offset, setOffset] = useState(0)
   const options = useThemeStore(s => s.displayOptions)
+  const limit = options.lowPower ? 60 : SCENE_PAGE_SIZE
   const rotationSpeed = useThemeStore(s => s.rotationSpeed)
   const sphereScale = useThemeStore(s => s.sphereScale)
   const sceneEffect = useThemeStore(s => s.sceneEffect)
 
   // 每批只替换 6 张卡，保留其余卡片的位置和纹理。揭晓时停在当前画面。
   useEffect(() => {
-    if (employees.length <= SCENE_PAGE_SIZE || winners.length) return
+    if (employees.length <= limit || winners.length) return
     let cancelled = false
     const timer = window.setTimeout(async () => {
       if (options.showPhoto) {
-        const photos = Array.from({ length: 6 }, (_, i) => employees[(offset + SCENE_PAGE_SIZE + i) % employees.length].photoData)
+        const photos = Array.from({ length: 6 }, (_, i) => employees[(offset + limit + i) % employees.length].photoData)
         await preloadPhotos(photos)
       }
       if (!cancelled) setOffset(offset + 6)
     }, 270)
     return () => { cancelled = true; window.clearTimeout(timer) }
-  }, [employees, offset, winners.length, options.showPhoto])
+  }, [employees, offset, winners.length, options.showPhoto, limit])
 
-  const displayed = useMemo(() => sceneWindow(employees, offset, winners), [employees, offset, winners])
+  const displayed = useMemo(() => sceneWindow(employees, offset, winners, limit), [employees, offset, winners, limit])
 
   const basePositions = useMemo(
     () => effectPositions(displayed.length, sceneEffect, sphereScale),
@@ -271,7 +272,7 @@ export default function LotterySphere({ employees, isRolling, winners, primaryCo
           />
         )
       })}
-      <AmbientParticles count={180} primaryColor={primaryColor} scale={sphereScale} />
+      {!options.lowPower && <AmbientParticles count={180} primaryColor={primaryColor} scale={sphereScale} />}
     </group>
   )
 }

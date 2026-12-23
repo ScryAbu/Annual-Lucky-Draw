@@ -77,3 +77,24 @@ it('签到链接隔离、核对工号与姓名、去重、关闭服务', async (
     await expect(fetch(url)).rejects.toThrow()
   } finally { session.stop() }
 })
+
+it('全局和单奖排除优先于返场、指定名单和权重，并在入库时复核', async () => {
+  const pool = people(3)
+  pool[0].excluded = true
+  pool[0].weight = 100
+  const p = { ...prize, participantIds: pool.map(e => e.id), excludedIds: [pool[1].id], includeWinners: true }
+  await db.employees.bulkPut(pool)
+  await db.prizes.put(p)
+  expect(eligibleEmployees(pool, p)).toEqual([pool[2]])
+  expect(eligibleEmployees(pool, prize)).toEqual(pool.slice(1))
+  for (const e of pool.slice(0, 2)) await expect(commitWinners(p.id, [e])).rejects.toThrow('参与资格')
+})
+it('低配置窗口保留屏外中奖人，Excel 支持多组和显式排除', () => {
+  const pool = people(500)
+  const window = sceneWindow(pool, 0, pool.slice(-30), 60)
+  expect(new Set(window).size).toBe(60)
+  expect(window).toEqual(expect.arrayContaining(pool.slice(-30)))
+  const row = { [DEFAULT_FIELD_MAPPING.id]: '01', 分组: 'A、B,A', 全局排除: '是' }
+  expect(convertToEmployees([row], DEFAULT_FIELD_MAPPING)[0]).toMatchObject({ groups: ['A','B'], excluded: true })
+  expect(() => convertToEmployees([{ ...row, 全局排除: '？' }], DEFAULT_FIELD_MAPPING)).toThrow('全局排除')
+})

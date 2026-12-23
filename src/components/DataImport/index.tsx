@@ -9,7 +9,8 @@ import { FieldMapping, DEFAULT_FIELD_MAPPING, Employee } from '../../types'
 import { assignMissingIds } from '../../utils/participants'
 import * as XLSX from 'xlsx'
 import ImageCropper from '../ImageCropper'
-import { compressImage } from '../../utils/imageLoader'
+import { matchedFiles, thumbnail } from '../../utils/photoImport'
+import RosterRules from '../RosterRules'
 
 interface ImportStats {
   total: number
@@ -27,7 +28,7 @@ export default function DataImport() {
   const { theme } = useThemeStore()
   
   const [excelFile, setExcelFile] = useState<string | null>(null)
-  const [photosFolder, setPhotosFolder] = useState<string | null>(null)
+  const [loadedCount, setLoadedCount] = useState<number | null>(null)
   const [headers, setHeaders] = useState<string[]>([])
   const [fieldMapping, setFieldMapping] = useState<FieldMapping>(DEFAULT_FIELD_MAPPING)
   const [excelData, setExcelData] = useState<any[]>([])
@@ -58,7 +59,7 @@ export default function DataImport() {
       { '工号': 'EMP003', '姓名': '王五', '部门': '人事部', '照片文件名': 'wangwu.jpg' },
     ]
     
-    const worksheet = XLSX.utils.json_to_sheet(templateData)
+    const worksheet = XLSX.utils.json_to_sheet(templateData.map((row, i) => ({ ...row, '分组': i ? 'B组' : 'A组、嘉宾', '全局排除': '否' })))
     worksheet['!cols'] = [{ wch: 12 }, { wch: 10 }, { wch: 15 }, { wch: 20 }]
     
     const workbook = XLSX.utils.book_new()
@@ -86,6 +87,8 @@ export default function DataImport() {
       '工号': emp.id,
       '姓名': emp.name,
       '部门': emp.department,
+      '分组': emp.groups?.join('、') ?? '',
+      '全局排除': emp.excluded ? '是' : '否',
       '照片文件名': emp.photoFile || '',
       '权重': emp.weight ?? 1,
       '积分': typeof emp.points === 'number' ? emp.points : 0,
@@ -116,6 +119,7 @@ export default function DataImport() {
       const result = await window.electronAPI.selectExcel()
       if (result) {
         setExcelFile(result.name)
+        if (excelData.length) { setPhotos(new Map()); setLoadedCount(null) }
         const data = parseExcelFile(result.buffer)
         const hdrs = data.length ? Object.keys(data[0]) : getExcelHeaders(result.buffer)
         setHeaders(hdrs)
@@ -127,38 +131,40 @@ export default function DataImport() {
     } catch (error) {
       console.error('Failed to select Excel:', error)
     }
-  }, [])
+  }, [excelData.length])
 
-  // 选择照片文件夹
-  const handleSelectPhotos = useCallback(async () => {
+  const [progress, setProgress] = useState('')
+  const [failed, setFailed] = useState<string[]>([])
+  const handleSelectPhotos = async () => {
+    if (isLoading) return
     try {
       setIsLoading(true)
-      const folder = await window.electronAPI.selectPhotosFolder()
-      if (folder) {
-        setPhotosFolder(folder)
-        const rawList = await window.electronAPI.readPhotos(folder)
-        // 原片常有数 MB：统一压到 480px 宽，导入、存储与抽奖大屏解码都快很多
-        const photoList: typeof rawList = []
-        for (let i = 0; i < rawList.length; i += 8) {
-          photoList.push(...await Promise.all(rawList.slice(i, i + 8).map(async p => (
-            p.data.length > 160_000 ? { ...p, data: await compressImage(p.data, 480, 0.86) } : p
-          ))))
+      setProgress('')
+      const people = assignMissingIds(convertToEmployees(excelData, fieldMapping), employees)
+      const names = await window.electronAPI.selectPhotosFolder()
+      if (!names) return
+      const files = matchedFiles(names, people)
+      const next = new Map<string, string>()
+      const errors: string[] = []
+      for (const [i, file] of files.entries()) {
+        setProgress((i + 1) + ' / ' + files.length)
+        try {
+          const data = await thumbnail(await window.electronAPI.readPhoto(file))
+          next.set(file.toLowerCase(), data)
+          next.set(file.replace(/\.[^.]+$/, '').toLowerCase(), data)
+        } catch {
+          errors.push(file)
         }
-
-        const photoMap = new Map<string, string>()
-        photoList.forEach((p) => {
-          photoMap.set(p.name.toLowerCase(), p.data)
-          const nameWithoutExt = p.name.substring(0, p.name.lastIndexOf('.')).toLowerCase()
-          photoMap.set(nameWithoutExt, p.data)
-        })
-        setPhotos(photoMap)
       }
+      setFailed(errors)
+      setPhotos(next)
+      setLoadedCount(files.length - errors.length)
     } catch (error) {
-      console.error('Failed to select photos folder:', error)
+      alert('无法载入照片，请核对名单和目录。' + String(error))
     } finally {
       setIsLoading(false)
     }
-  }, [])
+  }
 
   // 处理导入数据（通用函数）
   const processImportData = useCallback(() => {
@@ -206,6 +212,8 @@ export default function DataImport() {
     setImportStats({ total: employeesWithPhotos.length, withPhoto, withoutPhoto })
     setExcelFile(null)
     setExcelData([])
+    setPhotos(new Map())
+    setLoadedCount(null)
     setHeaders([])
   }, [excelData, employees, processImportData, setEmployees])
 
@@ -230,6 +238,8 @@ export default function DataImport() {
           ...existing,
           name: newEmp.name,
           department: newEmp.department,
+          groups: newEmp.groups ?? existing.groups,
+          excluded: newEmp.excluded ?? existing.excluded,
           photoFile: newEmp.photoFile,
           photoData: newEmp.photoData || existing.photoData,
           weight: newEmp.weight ?? 1,
@@ -258,6 +268,8 @@ export default function DataImport() {
     })
     setExcelFile(null)
     setExcelData([])
+    setPhotos(new Map())
+    setLoadedCount(null)
     setHeaders([])
   }, [excelData, employees, processImportData, setEmployees])
 
@@ -347,7 +359,7 @@ export default function DataImport() {
     if (confirm('确定要清除所有员工数据吗？')) {
       clearAll()
       setExcelFile(null)
-      setPhotosFolder(null)
+      setLoadedCount(null)
       setHeaders([])
       setExcelData([])
       setPhotos(new Map())
@@ -382,7 +394,7 @@ export default function DataImport() {
         </div>
         
         <div 
-          onClick={handleSelectExcel}
+          onClick={isLoading ? undefined : handleSelectExcel}
           className={`
             border-2 border-dashed rounded-xl p-8 text-center cursor-pointer
             transition-all duration-300 hover:scale-[1.02]
@@ -426,7 +438,8 @@ export default function DataImport() {
                   <label className={`block text-sm mb-1 ${'text-[var(--muted)]'}`}>{label}</label>
                   <select
                     value={fieldMapping[key as keyof FieldMapping]}
-                    onChange={(e) => setFieldMapping({ ...fieldMapping, [key]: e.target.value })}
+                    disabled={isLoading}
+                    onChange={(e) => { setFieldMapping({ ...fieldMapping, [key]: e.target.value }); setLoadedCount(null); setPhotos(new Map()) }}
                     className={`
                       w-full px-3 py-2 rounded-lg outline-none transition-colors
                       ${isChineseRed
@@ -474,15 +487,16 @@ export default function DataImport() {
           {isLoading ? (
             <div className="space-y-2">
               <div className="animate-spin text-4xl">⏳</div>
-              <p className={'text-[var(--muted)]'}>正在读取照片...</p>
+              <p className={'text-[var(--muted)]'}>正在读取照片 {progress}</p>
             </div>
-          ) : photosFolder ? (
+          ) : loadedCount !== null ? (
             <div className="space-y-2">
               <div className="text-4xl">✅</div>
               <p className={`font-medium ${'text-[var(--text)]'}`}>
-                已加载 {Math.floor(photos.size / 2)} 张照片
+                已加载 {loadedCount} 张照片
               </p>
               <p className={`text-xs ${'text-[var(--muted)]'}`}>
+                {!!failed.length && <span className="block text-orange-500">跳过 {failed.length} 张损坏或无法读取的照片 · {failed.slice(0, 3).join('、')}</span>}
                 点击重新选择文件夹
               </p>
             </div>
@@ -516,6 +530,7 @@ export default function DataImport() {
           </p>
           <div className="flex gap-3">
             <button
+              disabled={isLoading}
               onClick={handleImportMerge}
               className={`
                 flex-1 py-3 px-4 rounded-xl font-semibold transition-all
@@ -531,6 +546,7 @@ export default function DataImport() {
               <span className="block text-xs font-normal opacity-80">合并新数据，保留现有</span>
             </button>
             <button
+              disabled={isLoading}
               onClick={handleImportReplace}
               className={`
                 flex-1 py-3 px-4 rounded-xl font-semibold transition-all
@@ -629,6 +645,7 @@ export default function DataImport() {
           </div>
         </div>
         
+        {!!employees.length && <RosterRules />}
         {page.controls}
         {employees.length === 0 ? (
           <div className={`text-center py-12 ${'text-[var(--subtle)]'}`}>
@@ -668,9 +685,10 @@ export default function DataImport() {
                     </td>
                     <td className="px-3 py-2">{emp.id}</td>
                     <td className="px-3 py-2">{emp.name}</td>
-                    <td className="px-3 py-2">{emp.department}</td>
+                    <td className="px-3 py-2">{emp.department}<small className="block ui-muted">{emp.groups?.join('、')}</small></td>
                     <td className="px-3 py-2 text-center">{typeof emp.points === 'number' ? emp.points : 0}</td>
                     <td className="px-3 py-2 text-center">
+                      {emp.excluded && <span className="mr-2">已排除</span>}
                       {emp.isWinner ? (
                         <span className="text-yellow-500">🏆</span>
                       ) : (

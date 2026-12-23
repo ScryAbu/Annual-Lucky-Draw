@@ -42,10 +42,16 @@ export function checkinSession(roster: [string, string][]) {
     ids.add(id)
     reply(200, duplicate ? '已签到，无需重复提交。' : '签到成功，祝你好运！')
   })
+  // Node 16 (Win7) lacks closeAllConnections. Close idle and active clients on both builds.
+  const clients = new Set<import('node:net').Socket>()
+  server.on('connection', socket => {
+    clients.add(socket)
+    socket.once('close', () => clients.delete(socket))
+  })
   const stop = () => {
     closed = true
     server.close()
-    server.closeAllConnections()
+    for (const socket of clients) socket.destroy()
     return [...ids]
   }
   return {

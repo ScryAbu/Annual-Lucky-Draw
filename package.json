@@ -1,6 +1,6 @@
 {
   "name": "lottery-app",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "type": "module",
   "description": "年会大屏抽奖软件 - 支持3D动效、Excel导入、多主题切换、轮盘抽奖",
   "main": "dist-electron/main.cjs",
@@ -14,6 +14,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "dist:win7": "npm run build:web && electron-builder --win --config win7/builder.json --publish never",
     "dist:win": "npm run build:web && electron-builder --win",
     "dist:mac": "npm run build:web && electron-builder --mac",
     "dev:web": "vite --mode web"

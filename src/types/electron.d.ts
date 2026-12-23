@@ -1,5 +1,6 @@
 // Electron API 类型声明
 interface ElectronAPI {
+  legacy: boolean
   checkinAddresses: () => Promise<string[]>
   startCheckin: (address: string, roster: [string, string][]) => Promise<string>
   stopCheckin: () => Promise<string[]>
@@ -17,13 +18,9 @@ interface ElectronAPI {
     buffer: ArrayBuffer
   } | null>
   
-  selectPhotosFolder: () => Promise<string | null>
-  
-  readPhotos: (folderPath: string) => Promise<Array<{
-    name: string
-    data: string
-  }>>
-  
+  selectPhotosFolder: () => Promise<string[] | null>
+  readPhoto: (name: string) => Promise<Uint8Array<ArrayBuffer>>
+
   selectImage: () => Promise<{
     name: string
     data: string

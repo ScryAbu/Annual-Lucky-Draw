@@ -1,3 +1,4 @@
+import { useThemeStore } from '../../stores/themeStore'
 import { Suspense } from 'react'
 import { Canvas } from '@react-three/fiber'
 import { OrbitControls, PerspectiveCamera } from '@react-three/drei'
@@ -27,9 +28,10 @@ export default function LotteryScene({
   winners,
   primaryColor,
 }: LotterySceneProps) {
+  const low = useThemeStore(s => s.displayOptions.lowPower)
   return (
     <div className="w-full h-full">
-      <Canvas dpr={employees.length > 180 ? 1 : [1, 1.5]} gl={{ antialias: true }}>
+      <Canvas key={low ? "low" : "normal"} dpr={low ? 0.8 : employees.length > 180 ? 1 : [1, 1.5]} gl={{ antialias: !low }}>
         <PerspectiveCamera makeDefault position={[0, 0, 10]} fov={50} />
         
         <ambientLight intensity={0.5} />

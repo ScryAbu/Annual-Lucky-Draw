@@ -12,10 +12,10 @@ beforeEach(async () => {
   await db.employees.bulkPut(people(3)); await db.prizes.put(prize)
 })
 it('导出与导入往返保留名单、照片、权重、奖项和显示设置', async () => {
-  await db.prizes.update(prize.id, { participantIds: ['0001', '0002'] })
+  await db.prizes.update(prize.id, { excludedIds: ['0002'], participantIds: ['0001', '0002'] })
   const photo = 'data:image/png;base64,iVBORw0KGgo='
-  await db.employees.update('0001', { photoData: photo, weight: 5 })
-  useThemeStore.getState().setDisplayOptions({ showPhoto: false, showDepartment: false, showId: false, showName: true })
+  await db.employees.update('0001', { photoData: photo, weight: 5, groups: ['A', 'B'], excluded: true })
+  useThemeStore.getState().setDisplayOptions({ lowPower: true, showPhoto: false, showDepartment: false, showId: false, showName: true })
   const backup = await createBackup()
   expect(backup.prizes[0].participantIds).toEqual(['0001', '0002'])
   await db.employees.clear()
