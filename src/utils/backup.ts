@@ -1,3 +1,4 @@
+import { WINNER_EFFECTS } from '../types'
 import { z } from 'zod'
 import { db, importData } from '../db/database'
 import { useThemeStore, THEME_PRESETS } from '../stores/themeStore'
@@ -25,7 +26,10 @@ export const backupSchema = z.object({
   settings: z.object({
     themeType: z.enum(['tech-dark', 'minimal-light', 'chinese-red']), background: image, logo: image,
     eventTitle: z.string().max(30),
-    displayOptions: z.object({ lowPower: z.boolean().optional(), showPhoto: z.boolean(), showId: z.boolean(), showName: z.boolean(), showDepartment: z.boolean() }),
+    displayOptions: z.object({
+      lowPower: z.boolean().optional(), winnerEffect: z.enum(WINNER_EFFECTS).optional(),
+      showPhoto: z.boolean(), showId: z.boolean(), showName: z.boolean(), showDepartment: z.boolean(),
+    }),
     rotationSpeed: z.number().finite().min(0.5).max(6),
     sphereScale: z.number().finite().min(0.7).max(2.0).optional(),
     sceneEffect: z.enum(['sphere', 'helix', 'starfield', 'matrix']).optional(),

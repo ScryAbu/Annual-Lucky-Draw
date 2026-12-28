@@ -15,8 +15,9 @@ it('导出与导入往返保留名单、照片、权重、奖项和显示设置'
   await db.prizes.update(prize.id, { excludedIds: ['0002'], participantIds: ['0001', '0002'] })
   const photo = 'data:image/png;base64,iVBORw0KGgo='
   await db.employees.update('0001', { photoData: photo, weight: 5, groups: ['A', 'B'], excluded: true })
-  useThemeStore.getState().setDisplayOptions({ lowPower: true, showPhoto: false, showDepartment: false, showId: false, showName: true })
+  useThemeStore.getState().setDisplayOptions({ winnerEffect: 'fireworks', lowPower: true, showPhoto: false, showDepartment: false, showId: false, showName: true })
   const backup = await createBackup()
+  expect(backup.settings.displayOptions.winnerEffect).toBe('fireworks')
   expect(backup.prizes[0].participantIds).toEqual(['0001', '0002'])
   await db.employees.clear()
   await restoreBackup(JSON.parse(JSON.stringify(backup)))
@@ -29,6 +30,7 @@ it('拒绝损坏版本、重复 ID、无效中奖引用、非法图片 URL，不
   const backup = await createBackup()
   const invalid = [
     { ...backup, version: 99 },
+    { ...backup, settings: { ...backup.settings, displayOptions: { ...backup.settings.displayOptions, winnerEffect: 'invalid' } } },
     { ...backup, employees: [...backup.employees, backup.employees[0]] },
     { ...backup, prizes: [{ ...prize, winners: ['missing'] }] },
     { ...backup, employees: [{ ...backup.employees[0], photoData: 'https://example.com/photo.jpg' }] },

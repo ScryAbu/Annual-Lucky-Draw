@@ -1,3 +1,4 @@
+import Celebration from '../components/WinnerDisplay/Celebration'
 import { usePeoplePage } from '../components/PeoplePager'
 import { eligibleEmployees } from '../utils/draw'
 import { useState, useCallback, useMemo, useRef, useEffect } from 'react'
@@ -14,6 +15,7 @@ import { PresentationControls } from '../components/PresentationControls'
 
 export default function PrizeWheelPage() {
   const navigate = useNavigate()
+  const resultCard = useRef<HTMLDivElement>(null)
   const { employees } = useEmployeeStore()
   const { prizes, getAvailablePrizes } = usePrizeStore()
   const { theme, customAssets, eventTitle } = useThemeStore()
@@ -223,6 +225,7 @@ export default function PrizeWheelPage() {
 
       {/* 主要内容区域 */}
       <div className="absolute inset-0 flex flex-col items-center justify-center pt-20 pb-32">
+        {isShowing && selectedEmployee && selectedPrize && <Celebration card={resultCard} />}
         {/* 员工选择区域 */}
         {showEmployeeSelector && !selectedEmployee && status === 'idle' && (
           <motion.div
@@ -369,6 +372,7 @@ export default function PrizeWheelPage() {
             className="mt-8 text-center"
           >
             <motion.div
+              ref={resultCard}
               initial={{ y: 20, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               transition={{ delay: 0.3 }}

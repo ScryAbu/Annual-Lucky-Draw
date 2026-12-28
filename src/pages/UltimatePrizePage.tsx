@@ -1,5 +1,6 @@
+import Celebration from '../components/WinnerDisplay/Celebration'
 import { usePeoplePage } from '../components/PeoplePager'
-import { useState, useCallback, useMemo, useEffect } from 'react'
+import { useState, useCallback, useMemo, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { usePrizeStore } from '../stores/prizeStore'
@@ -12,6 +13,7 @@ import { PresentationControls } from '../components/PresentationControls'
 
 export default function UltimatePrizePage() {
   const navigate = useNavigate()
+  const resultCard = useRef<HTMLDivElement>(null)
   const { getAvailablePrizes } = usePrizeStore()
   const { theme, customAssets, eventTitle } = useThemeStore()
   const {
@@ -165,6 +167,7 @@ export default function UltimatePrizePage() {
       </header>
 
       <div className="absolute inset-0 flex flex-col items-center justify-center pt-20 pb-32">
+        {isShowing && winner && <Celebration card={resultCard} />}
         {/* 选择终极大奖 */}
         {status === 'idle' && (
           <motion.div
@@ -270,6 +273,7 @@ export default function UltimatePrizePage() {
               </div>
             )}
             <div
+              ref={resultCard}
               className={`
                 flex flex-col items-center p-8 rounded-2xl
                 ${isDark ? 'bg-white/10 border border-white/20' : 'bg-white border border-gray-200 shadow-2xl'}

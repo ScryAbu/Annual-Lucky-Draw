@@ -1,7 +1,6 @@
-import { useEffect, useMemo } from 'react'
+import { useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import Particles, { initParticlesEngine } from '@tsparticles/react'
-import { loadSlim } from '@tsparticles/slim'
+import Celebration from './Celebration'
 import { Employee, Prize, ThemeType } from '../../types'
 import { useThemeStore } from '../../stores/themeStore'
 import { generateDefaultAvatar } from '../../utils/imageLoader'
@@ -16,8 +15,6 @@ interface WinnerDisplayProps {
   showAvatar?: boolean
 }
 
-let particlesReady: Promise<void> | null = null
-
 export default function WinnerDisplay({
   winners,
   prize,
@@ -28,29 +25,9 @@ export default function WinnerDisplay({
   showAvatar = true,
 }: WinnerDisplayProps) {
   const options = useThemeStore(s => s.displayOptions)
-  useEffect(() => {
-    if (options.lowPower) return
-    particlesReady ??= initParticlesEngine(async (engine) => { await loadSlim(engine) })
-  }, [options.lowPower])
-
+  const firstCard = useRef<HTMLDivElement>(null)
   const isLight = themeType === 'minimal-light'
   const isChineseRed = themeType === 'chinese-red'
-  const colors = isChineseRed ? ['#ffd77a', '#f6c453', '#ff7a59', '#ffffff'] : isLight ? ['#4f46e5', '#22d3ee', '#f59e0b', '#ec4899'] : ['#a78bfa', '#7c6cff', '#22d3ee', '#f9d77e']
-
-  const particlesOptions = useMemo(() => ({
-    fullScreen: { enable: false },
-    particles: {
-      number: { value: 90, density: { enable: true } },
-      color: { value: colors },
-      shape: { type: ['circle', 'square', 'star'] },
-      opacity: { value: { min: 0.4, max: 0.9 } },
-      size: { value: { min: 2, max: 5 } },
-      rotate: { value: { min: 0, max: 360 }, animation: { enable: true, speed: 15 } },
-      move: { enable: true, speed: { min: 1, max: 3 }, direction: 'bottom' as const, straight: false, outModes: { default: 'out' as const } },
-      wobble: { enable: true, distance: 12, speed: 8 },
-    },
-  }), [colors.join()]) // eslint-disable-line react-hooks/exhaustive-deps
-
   const n = winners.length
   const size = n <= 3 ? 'lg' : n <= 8 ? 'md' : n <= 15 ? 'sm' : 'xs'
   const card = {
@@ -86,7 +63,7 @@ export default function WinnerDisplay({
                   : 'radial-gradient(900px 600px at 50% 40%, rgba(40,30,90,.82), rgba(5,6,16,.94))',
             }}
           />
-          {!options.lowPower && <Particles id="winner-confetti" className="absolute inset-0" options={particlesOptions} />}
+          {n > 0 && <Celebration card={firstCard} />}
 
           <motion.div
             initial={{ scale: 0.92, opacity: 0, y: 20 }}
@@ -122,6 +99,7 @@ export default function WinnerDisplay({
               {winners.map((winner, index) => (
                 <motion.div
                   key={winner.id}
+                  ref={index === 0 ? firstCard : undefined}
                   initial={{ y: 40, opacity: 0, scale: 0.9 }}
                   animate={{ y: 0, opacity: 1, scale: 1 }}
                   transition={{ delay: 0.25 + Math.min(index, 20) * 0.06, type: 'spring', damping: 18 }}

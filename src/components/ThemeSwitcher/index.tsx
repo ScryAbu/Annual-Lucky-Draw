@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { motion } from 'framer-motion'
 import { useThemeStore } from '../../stores/themeStore'
 import { ThemeType, SceneEffectType, DisplayOptions } from '../../types'
+import CelebrationSettings from './CelebrationSettings'
 import { paintEmployeeCard } from '../../utils/display'
 
 // 导入预设背景图
@@ -609,6 +610,7 @@ export default function ThemeSwitcher() {
                 </span>
               </div>
             </div>
+            <CelebrationSettings />
           </div>
         </div>
       </div>

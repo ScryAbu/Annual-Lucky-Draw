@@ -36,9 +36,13 @@ export type ThemeType = 'tech-dark' | 'minimal-light' | 'chinese-red'
 // 3D 抽奖场景动效形态
 export type SceneEffectType = 'sphere' | 'helix' | 'starfield' | 'matrix'
 
+export const WINNER_EFFECTS = ['confetti', 'fireworks', 'fountain', 'stars', 'none'] as const
+export type WinnerEffect = typeof WINNER_EFFECTS[number]
+
 // 显示信息控制选项
 export interface DisplayOptions {
   lowPower?: boolean
+  winnerEffect?: WinnerEffect
   showPhoto: boolean
   showId: boolean    // 是否显示工号
   showDepartment: boolean  // 是否显示部门
